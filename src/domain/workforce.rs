@@ -1,0 +1,122 @@
+//! Workforce bounded context: hired digital employees and the tasks they run.
+
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
+
+use super::ordering::OrderStatus;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HireStatus {
+    Active,
+    Suspended,
+}
+
+impl HireStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            HireStatus::Active => "active",
+            HireStatus::Suspended => "suspended",
+        }
+    }
+    pub fn parse(s: &str) -> Self {
+        if s == "active" { HireStatus::Active } else { HireStatus::Suspended }
+    }
+    /// An employee works only while its order is paid up.
+    pub fn for_order(status: OrderStatus) -> Self {
+        if status.allows_work() { HireStatus::Active } else { HireStatus::Suspended }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskStatus {
+    Completed,
+    Escalated,
+}
+
+impl TaskStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TaskStatus::Completed => "completed",
+            TaskStatus::Escalated => "escalated",
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum WorkforceError {
+    #[error("This employee isn't assigned to that business function.")]
+    FunctionNotAssigned,
+    #[error("This employee is suspended until the subscription is paid.")]
+    Inactive,
+    #[error("Describe the task (at least a few words).")]
+    EmptyInstruction,
+}
+
+/// A hired digital employee: one instance of an offering working for a customer.
+#[derive(Debug, Clone)]
+pub struct Hire {
+    pub id: Uuid,
+    pub customer_id: Uuid,
+    pub offering_code: String,
+    pub display_name: String,
+    pub function_codes: Vec<String>,
+    pub status: HireStatus,
+    pub hired_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Task {
+    pub id: Uuid,
+    pub hire_id: Uuid,
+    pub function_code: String,
+    pub instruction: String,
+}
+
+impl Hire {
+    /// Created only when the order that hires it has been paid for.
+    pub fn new(customer_id: Uuid, offering_code: &str, employee_name: &str, function_codes: Vec<String>, ordinal: usize) -> Hire {
+        Hire {
+            id: Uuid::new_v4(),
+            customer_id,
+            offering_code: offering_code.to_string(),
+            display_name: format!("{employee_name} #{ordinal}"),
+            function_codes,
+            status: HireStatus::Active,
+            hired_at: Utc::now(),
+        }
+    }
+
+    /// An employee only takes work for the functions it was hired to run.
+    pub fn assign_task(&self, function_code: &str, instruction: &str) -> Result<Task, WorkforceError> {
+        if self.status != HireStatus::Active {
+            return Err(WorkforceError::Inactive);
+        }
+        if !self.function_codes.iter().any(|f| f == function_code) {
+            return Err(WorkforceError::FunctionNotAssigned);
+        }
+        let instruction = instruction.trim();
+        if instruction.len() < 5 {
+            return Err(WorkforceError::EmptyInstruction);
+        }
+        Ok(Task {
+            id: Uuid::new_v4(),
+            hire_id: self.id,
+            function_code: function_code.to_string(),
+            instruction: instruction.to_string(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suspended_employees_refuse_work() {
+        let mut h = Hire::new(Uuid::new_v4(), "ledger", "Ledger", vec!["bookkeeping".into()], 1);
+        assert!(h.assign_task("bookkeeping", "Reconcile November").is_ok());
+        assert_eq!(h.assign_task("rota", "Plan next week").unwrap_err(), WorkforceError::FunctionNotAssigned);
+        h.status = HireStatus::for_order(OrderStatus::PastDue);
+        assert_eq!(h.assign_task("bookkeeping", "Reconcile November").unwrap_err(), WorkforceError::Inactive);
+    }
+}

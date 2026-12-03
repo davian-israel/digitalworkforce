@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div class="hero-text">
+    <p class="eyebrow">AI digital employees</p>
+    <h1>Hire an AI team that runs whole business functions, and shows its working.</h1>
+    <p class="lead">Bookkeeping, scheduling, compliance and customer service, each run end to end by a digital employee.
+      Every action is written to a hash-chained audit trail you can verify at any time.</p>
+    <div class="cta-row">
+      <a class="btn" href="/order">Build your team</a>
+      <a class="btn ghost" href="#team">Meet the employees</a>
+    </div>
+  </div>
+  <div class="hero-panel card">
+    <p class="mono small muted">audit · Ledger #1</p>
+    <ol class="mini-audit">
+      <li><code>task.assigned</code> Reconcile November bank feed</li>
+      <li><code>agent.step</code> Categorise against chart of accounts</li>
+      <li><code>agent.step</code> Reconcile bank to ledger</li>
+      <li><code>task.completed</code> Books balanced, 214 lines matched</li>
+    </ol>
+    <p class="badge ok">✓ Chain intact</p>
+  </div>
+</section>
+
+<section class="steps">
+  <div><span class="num">1</span><h3>Choose employees</h3><p>Hire one specialist or a whole team. Each employee is a modular product with its own skills.</p></div>
+  <div><span class="num">2</span><h3>Assign business functions</h3><p>Pick what each employee runs. We only offer the functions an employee is qualified for, using our capability ontology.</p></div>
+  <div><span class="num">3</span><h3>Delegate and audit</h3><p>Give tasks, see every step, and verify the tamper-evident trail. Risky actions always go to a human.</p></div>
+</section>
+
+<section id="team">
+  <h2>The team</h2>
+  <p class="muted">{{ cards.len() }} digital employees across {{ function_count }} business functions. 10% off for 3+ employees, 15% off for 5+.</p>
+  <div class="grid">
+    {% for c in cards %}
+    <article class="card employee">
+      <header>
+        <div class="avatar">{{ c.initial }}</div>
+        <div><h3>{{ c.name }}</h3><p class="muted">{{ c.role }}</p></div>
+      </header>
+      <p>{{ c.tagline }}</p>
+      <p class="small muted">Qualified to run:</p>
+      <div class="tags">{% for f in c.functions %}<span class="tag">{{ f }}</span>{% endfor %}</div>
+      <div class="price-row">
+        <span class="price">{{ c.price }}<small>/month</small></span>
+        <a class="btn small" href="/order?employee={{ c.code }}">Hire {{ c.name }}</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section id="audit" class="split">
+  <div>
+    <h2>An audit trail you can prove</h2>
+    <p>Every hire, task, step and escalation is written to an append-only log. Each entry carries a SHA-256 hash of the entry before it,
+      so changing, deleting or reordering anything breaks the chain, and the database itself refuses updates and deletes.</p>
+    <p>Instructions that mention refunds, legal matters, safeguarding and similar risks stop before the final step and wait for a person.</p>
+  </div>
+  <div class="card mono small">
+    seq 7 · agent:Echo #1 · agent.escalated<br>
+    prev 3f9a…c21e<br>hash 81bd…07fa<br><br>
+    reason: Instruction mentions "refund": a human must approve before the final step.
+  </div>
+</section>
+{% endblock %}

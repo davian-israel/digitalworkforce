@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ business_name }} · Workspace{% endblock %}
+{% block content %}
+<div class="ws-head">
+  <div>
+    <p class="eyebrow">Workspace</p>
+    <h1>{{ business_name }}</h1>
+    <p class="muted">{{ email }} · {{ hires.len() }} digital employee{% if hires.len() != 1 %}s{% endif %} · {{ monthly_total }} per month</p>
+  </div>
+  <div class="cta-row">
+    {% if has_billing %}<a class="btn ghost" href="/billing">Billing &amp; invoices</a>{% endif %}
+    <a class="btn" href="/order">Hire more</a>
+  </div>
+</div>
+
+{% if payment_issue %}
+<div class="banner bad">A payment failed. The affected employees are suspended until it's paid. <a href="/billing">Update your payment details</a></div>
+{% endif %}
+{% if pending_orders > 0 %}
+<div class="banner">You have {{ pending_orders }} order{% if pending_orders != 1 %}s{% endif %} awaiting payment. Employees are created as soon as Stripe confirms payment.</div>
+{% endif %}
+
+{% if hires.is_empty() %}
+<div class="card empty">
+  <h3>No employees yet</h3>
+  <p class="muted">Hire your first digital employee. It starts work as soon as your payment is confirmed.</p>
+  <a class="btn" href="/order">Build your team</a>
+</div>
+{% endif %}
+
+<div class="hires">
+  {% for h in hires %}
+  <article class="card hire">
+    <header>
+      <div class="avatar">{{ h.initial }}</div>
+      <div><h3>{{ h.display_name }}</h3><p class="muted">{{ h.role }}</p></div>
+      {% if h.active %}<span class="badge ok">Active</span>{% else %}<span class="badge bad">Suspended: payment due</span>{% endif %}
+    </header>
+    <div class="tags">{% for f in h.functions %}<span class="tag">{{ f.name }}</span>{% endfor %}</div>
+
+    {% if h.active %}
+    <form class="task-form" hx-post="/hires/{{ h.id }}/tasks" hx-target="#audit-{{ h.id }}" hx-disabled-elt="find button"
+          hx-on::after-request="if(event.detail.successful) this.reset()">
+      <label>Business function
+        <select name="function_code">{% for f in h.functions %}<option value="{{ f.code }}">{{ f.name }}</option>{% endfor %}</select>
+      </label>
+      <label>Task
+        <textarea name="instruction" rows="2" required placeholder="{{ h.example }}"></textarea>
+      </label>
+      <button class="btn">Assign task</button>
+    </form>
+    {% else %}
+    <p class="alert">This employee will resume work once your subscription is paid. <a href="/billing">Pay now</a></p>
+    {% endif %}
+
+    <div id="audit-{{ h.id }}">{{ h.audit_html|safe }}</div>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

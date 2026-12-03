@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Build your team · Digital Workforce{% endblock %}
+{% block content %}
+<h1>Build your digital team</h1>
+<p class="muted">Add one or more digital employees and choose the business functions each will run. Each employee has a monthly base price, plus a monthly price for each business function.</p>
+
+<form id="order-form" class="order-layout" hx-post="/order/quote" hx-trigger="load, change, input delay:400ms" hx-target="#quote">
+  <div>
+    <div id="lines">{{ initial_line|safe }}</div>
+    <button type="button" class="btn ghost" hx-get="/order/line" hx-target="#lines" hx-swap="beforeend">+ Add another employee</button>
+
+    <div class="card details">
+      {% if let Some(who) = ordering_as %}
+      <h3>Ordering as</h3>
+      <p>{{ who }}</p>
+      {% else %}
+      <h3>Your business</h3>
+      <label>Business name <input name="business_name" autocomplete="organization" placeholder="Acme Care Ltd"></label>
+      <label>Work email <input name="email" type="email" autocomplete="email" placeholder="you@business.co.uk"></label>
+      <p class="small muted">No password needed. After payment, we'll email you a secure sign-in link. Already a customer? <a href="/login">Sign in</a> first.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <aside class="summary card">
+    <h3>Monthly price</h3>
+    <div id="quote"><p class="muted">Calculating…</p></div>
+    <button type="button" class="btn wide" hx-post="/order" hx-include="#order-form" hx-target="#quote" hx-disabled-elt="this">Continue to secure payment</button>
+    <p class="small muted">🔒 Payment by Stripe, billed monthly. Your employees start work as soon as payment is confirmed. Cancel any time. Prices exclude VAT.</p>
+  </aside>
+</form>
+{% endblock %}

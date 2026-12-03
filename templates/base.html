@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Digital Workforce: AI employees for UK businesses{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">Digital<span>Workforce</span></a>
+    <nav>
+      <a href="/#team">Employees</a>
+      <a href="/#audit">Audit trail</a>
+      <a href="/ontology">Ontology</a>
+      {% if signed_in %}
+      <a href="/workspace">Workspace</a>
+      <form method="post" action="/logout" class="inline"><button class="link">Sign out</button></form>
+      {% else %}
+      <a href="/login">Sign in</a>
+      {% endif %}
+      <a class="btn small" href="/order">Hire now</a>
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer class="foot">
+    <p>Digital Workforce · AI digital employees with a tamper-evident audit trail · Prices exclude VAT</p>
+  </footer>
+</body>
+</html>

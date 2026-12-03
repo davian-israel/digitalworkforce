@@ -1,0 +1,22 @@
+{% if lines.is_empty() %}
+<p class="muted">No employees yet.</p>
+{% else %}
+<ul class="quote-lines">
+  {% for l in lines %}
+  <li>
+    <div class="ql-head"><strong>{{ l.name }}</strong><span>{{ l.monthly }}/mo</span></div>
+    {% for p in l.parts %}<div class="ql-part"><span>{{ p.label }}</span><span>{{ p.price }}</span></div>{% endfor %}
+  </li>
+  {% endfor %}
+</ul>
+<dl class="totals">
+  <dt>Subtotal</dt><dd>{{ subtotal }}</dd>
+  {% if discount_pct > 0 %}<dt>Team discount ({{ discount_pct }}%)</dt><dd>−{{ discount }}</dd>{% endif %}
+  <dt class="total">Total per month</dt><dd class="total">{{ total }}</dd>
+</dl>
+<p class="small muted">+ VAT where applicable</p>
+{% endif %}
+{% if !issues.is_empty() %}
+<ul class="issues">{% for i in issues %}<li>{{ i }}</li>{% endfor %}</ul>
+{% if show_sign_in %}<a class="btn ghost wide" href="/login">Sign in with an email link</a>{% endif %}
+{% endif %}

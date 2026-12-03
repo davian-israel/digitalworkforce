@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Digital Workforce{% endblock %}
+{% block content %}
+<div class="auth card" id="auth">
+  <h1>Sign in</h1>
+  <p class="muted">No password needed. We'll email you a one-time sign-in link that expires in 15 minutes.</p>
+  {% if let Some(e) = error %}<p class="alert">{{ e }}</p>{% endif %}
+  <form hx-post="/login" hx-target="#auth" hx-disabled-elt="find button">
+    <label>Work email <input name="email" type="email" autocomplete="email" required autofocus placeholder="you@business.co.uk"></label>
+    <button class="btn wide">Email me a sign-in link</button>
+  </form>
+  <p class="small muted">New here? <a href="/order">Build your team</a>. Your account is created at checkout.</p>
+</div>
+{% endblock %}

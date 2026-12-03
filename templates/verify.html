@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Confirm sign-in · Digital Workforce{% endblock %}
+{% block content %}
+<div class="auth card">
+  <h1>Confirm sign-in</h1>
+  <p class="muted">Press the button to finish signing in on this device.</p>
+  <form method="post" action="/auth/verify">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button class="btn wide">Sign in to Digital Workforce</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,199 @@
+@prefix dw:   <https://digital-workforce.example/ontology#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://digital-workforce.example/ontology> a owl:Ontology ;
+    rdfs:label "Digital Workforce ontology" ;
+    rdfs:comment "canPerform(e, f) holds when every capability f requiresCapability is in the closure of e hasCapability / includesCapability*." .
+
+dw:EmployeeOffering a owl:Class ; rdfs:label "Digital employees" .
+dw:BusinessFunction a owl:Class ; rdfs:label "Business functions" .
+dw:Capability a owl:Class ; rdfs:label "Capabilities" .
+dw:BusinessDomain a owl:Class ; rdfs:label "Business domains" .
+
+dw:hasCapability a owl:ObjectProperty ;
+    rdfs:domain dw:EmployeeOffering ;
+    rdfs:range dw:Capability .
+dw:requiresCapability a owl:ObjectProperty ;
+    rdfs:domain dw:BusinessFunction ;
+    rdfs:range dw:Capability .
+dw:includesCapability a owl:ObjectProperty, owl:TransitiveProperty ;
+    rdfs:domain dw:Capability ;
+    rdfs:range dw:Capability .
+dw:inDomain a owl:ObjectProperty ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( dw:EmployeeOffering dw:BusinessFunction ) ] ;
+    rdfs:range dw:BusinessDomain .
+
+dw:hasCapability owl:propertyChainAxiom ( dw:hasCapability dw:includesCapability ) .
+
+dw:Compliance a dw:BusinessDomain ;
+    rdfs:label "Compliance" ;
+    rdfs:comment "Regulation, evidence and policy." .
+
+dw:CustomerExperience a dw:BusinessDomain ;
+    rdfs:label "Customer experience" ;
+    rdfs:comment "Every conversation with a customer." .
+
+dw:Finance a dw:BusinessDomain ;
+    rdfs:label "Finance" ;
+    rdfs:comment "Money in, money out, and the books." .
+
+dw:Operations a dw:BusinessDomain ;
+    rdfs:label "Operations" ;
+    rdfs:comment "Time, people and diaries." .
+
+dw:AppointmentScheduling a dw:BusinessFunction ;
+    rdfs:label "Appointment scheduling" ;
+    rdfs:comment "Customer bookings, reminders and rebookings." ;
+    dw:requiresCapability dw:AppointmentBooking, dw:EmailSupport ;
+    dw:inDomain dw:Operations .
+
+dw:Bookkeeping a dw:BusinessFunction ;
+    rdfs:label "Bookkeeping" ;
+    rdfs:comment "Day-to-day books, kept reconciled." ;
+    dw:requiresCapability dw:DoubleEntryLedger, dw:BankReconciliation ;
+    dw:inDomain dw:Finance .
+
+dw:ComplaintsHandling a dw:BusinessFunction ;
+    rdfs:label "Complaints handling" ;
+    rdfs:comment "Logs, investigates and responds to complaints." ;
+    dw:requiresCapability dw:EmailSupport, dw:EscalationHandling, dw:DocumentReview ;
+    dw:inDomain dw:CustomerExperience .
+
+dw:ComplianceMonitoring a dw:BusinessFunction ;
+    rdfs:label "Compliance monitoring" ;
+    rdfs:comment "Ongoing data-protection and policy checks." ;
+    dw:requiresCapability dw:UkGdpr, dw:EvidenceCollection ;
+    dw:inDomain dw:Compliance .
+
+dw:CqcReadiness a dw:BusinessFunction ;
+    rdfs:label "CQC inspection readiness" ;
+    rdfs:comment "Keeps evidence inspection-ready." ;
+    dw:requiresCapability dw:CqcStandards, dw:DocumentReview, dw:EvidenceCollection ;
+    dw:inDomain dw:Compliance .
+
+dw:CustomerService a dw:BusinessFunction ;
+    rdfs:label "Customer service" ;
+    rdfs:comment "Email and chat enquiries, first line." ;
+    dw:requiresCapability dw:EmailSupport, dw:LiveChat, dw:EscalationHandling ;
+    dw:inDomain dw:CustomerExperience .
+
+dw:InvoicingCreditControl a dw:BusinessFunction ;
+    rdfs:label "Invoicing & credit control" ;
+    rdfs:comment "Raise invoices and get paid on time." ;
+    dw:requiresCapability dw:Invoicing, dw:CreditControl, dw:EmailSupport ;
+    dw:inDomain dw:Finance .
+
+dw:StaffRota a dw:BusinessFunction ;
+    rdfs:label "Staff rota" ;
+    rdfs:comment "Weekly rotas and shift cover." ;
+    dw:requiresCapability dw:RotaPlanning ;
+    dw:inDomain dw:Operations .
+
+dw:AppointmentBooking a dw:Capability ;
+    rdfs:label "Appointment booking" ;
+    rdfs:comment "Books, moves and confirms appointments." .
+
+dw:BankReconciliation a dw:Capability ;
+    rdfs:label "Bank reconciliation" ;
+    rdfs:comment "Matches bank lines to ledger entries." .
+
+dw:Billing a dw:Capability ;
+    rdfs:label "Billing" ;
+    rdfs:comment "Bundle: raising and collecting invoices." ;
+    dw:includesCapability dw:Invoicing, dw:CreditControl .
+
+dw:CalendarManagement a dw:Capability ;
+    rdfs:label "Calendar management" ;
+    rdfs:comment "Bundle: diaries and time." ;
+    dw:includesCapability dw:AppointmentBooking, dw:RotaPlanning .
+
+dw:ConversationalSupport a dw:Capability ;
+    rdfs:label "Conversational support" ;
+    rdfs:comment "Bundle: talking to customers." ;
+    dw:includesCapability dw:EmailSupport, dw:LiveChat .
+
+dw:CqcStandards a dw:Capability ;
+    rdfs:label "CQC fundamental standards" ;
+    rdfs:comment "Health and social care quality standards." .
+
+dw:CreditControl a dw:Capability ;
+    rdfs:label "Credit control" ;
+    rdfs:comment "Chases overdue debts on a polite schedule." .
+
+dw:DocumentReview a dw:Capability ;
+    rdfs:label "Document review" ;
+    rdfs:comment "Reads and checks policies, contracts and records." .
+
+dw:DoubleEntryLedger a dw:Capability ;
+    rdfs:label "Double-entry ledger" ;
+    rdfs:comment "Posts balanced journals to a chart of accounts." .
+
+dw:EmailSupport a dw:Capability ;
+    rdfs:label "Email support" ;
+    rdfs:comment "Answers customer email." .
+
+dw:EscalationHandling a dw:Capability ;
+    rdfs:label "Escalation handling" ;
+    rdfs:comment "Knows when and how to hand over to a human." .
+
+dw:EvidenceCollection a dw:Capability ;
+    rdfs:label "Evidence collection" ;
+    rdfs:comment "Gathers and files proof of compliance." .
+
+dw:FinancialRecords a dw:Capability ;
+    rdfs:label "Financial records" ;
+    rdfs:comment "Bundle: keeping a complete set of books." ;
+    dw:includesCapability dw:DoubleEntryLedger, dw:BankReconciliation .
+
+dw:Invoicing a dw:Capability ;
+    rdfs:label "Invoicing" ;
+    rdfs:comment "Raises compliant sales invoices." .
+
+dw:LiveChat a dw:Capability ;
+    rdfs:label "Live chat" ;
+    rdfs:comment "Answers website chat in real time." .
+
+dw:RegulatoryKnowledge a dw:Capability ;
+    rdfs:label "Regulatory knowledge" ;
+    rdfs:comment "Bundle: UK regulatory frameworks." ;
+    dw:includesCapability dw:UkGdpr, dw:CqcStandards .
+
+dw:RotaPlanning a dw:Capability ;
+    rdfs:label "Rota planning" ;
+    rdfs:comment "Builds staff rotas against cover rules." .
+
+dw:UkGdpr a dw:Capability ;
+    rdfs:label "UK GDPR" ;
+    rdfs:comment "Data protection duties and subject rights." .
+
+dw:Atlas a dw:EmployeeOffering ;
+    rdfs:label "Atlas" ;
+    rdfs:comment "Operations generalist." ;
+    dw:hasCapability dw:FinancialRecords, dw:CalendarManagement, dw:ConversationalSupport, dw:EscalationHandling ;
+    dw:inDomain dw:Operations .
+
+dw:Echo a dw:EmployeeOffering ;
+    rdfs:label "Echo" ;
+    rdfs:comment "Customer service representative." ;
+    dw:hasCapability dw:ConversationalSupport, dw:EscalationHandling, dw:DocumentReview, dw:AppointmentBooking ;
+    dw:inDomain dw:CustomerExperience .
+
+dw:Ledger a dw:EmployeeOffering ;
+    rdfs:label "Ledger" ;
+    rdfs:comment "Finance clerk." ;
+    dw:hasCapability dw:FinancialRecords, dw:Billing, dw:EmailSupport ;
+    dw:inDomain dw:Finance .
+
+dw:Sentinel a dw:EmployeeOffering ;
+    rdfs:label "Sentinel" ;
+    rdfs:comment "Compliance officer." ;
+    dw:hasCapability dw:RegulatoryKnowledge, dw:DocumentReview, dw:EvidenceCollection ;
+    dw:inDomain dw:Compliance .
+
+dw:Tempo a dw:EmployeeOffering ;
+    rdfs:label "Tempo" ;
+    rdfs:comment "Scheduler." ;
+    dw:hasCapability dw:CalendarManagement, dw:EmailSupport ;
+    dw:inDomain dw:Operations .
+

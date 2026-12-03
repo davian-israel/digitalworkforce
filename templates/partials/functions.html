@@ -1,0 +1,14 @@
+{% if options.is_empty() %}
+<p class="muted small">Choose an employee to see their price and the business functions they're qualified for.</p>
+{% else %}
+<div class="base-price"><span>{{ employee }} base price</span><strong>{{ base_price }}/month</strong></div>
+<p class="small muted">Business functions {{ employee }} is qualified for (inferred from the ontology). Choose up to {{ max }}; each adds to the monthly price:</p>
+<div class="fn-grid">
+  {% for f in options %}
+  <label class="fn">
+    <input type="checkbox" name="fnc" value="{{ line_id }}:{{ f.code }}">
+    <span><strong>{{ f.name }}</strong> <em>+{{ f.price }}/mo</em><br><small class="muted">{{ f.summary }}</small></span>
+  </label>
+  {% endfor %}
+</div>
+{% endif %}

@@ -1,0 +1,20 @@
+{% if state == "active" %}
+<div>
+  <p class="badge ok">✓ Payment confirmed</p>
+  <h1>Your digital team is hired</h1>
+  {% if signed_in %}
+  <p>Your new employees are ready for their first tasks.</p>
+  <a class="btn" href="/workspace">Go to your workspace</a>
+  {% else %}
+  <p>We've emailed you a secure sign-in link. Open it to reach your workspace. No password needed.</p>
+  <a class="btn ghost" href="/login">Resend sign-in link</a>
+  {% endif %}
+</div>
+{% else if state == "cancelled" %}
+<div><h1>This order was cancelled</h1><p class="muted">No employees were activated.</p><a class="btn" href="/order">Start a new order</a></div>
+{% else %}
+<div hx-get="/checkout/status/{{ order_id }}" hx-trigger="every 2s" hx-swap="outerHTML">
+  <h1>Confirming your payment…</h1>
+  <p class="muted">Stripe is confirming your payment. This usually takes a few seconds. Your employees are created as soon as it's confirmed.</p>
+</div>
+{% endif %}

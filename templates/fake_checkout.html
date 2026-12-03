@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Test checkout · Digital Workforce{% endblock %}
+{% block content %}
+<div class="auth card">
+  <p class="badge bad">Local development: no real payment</p>
+  <h1>Test checkout</h1>
+  <p>Order total: <strong>{{ total }}/month</strong></p>
+  <p class="small muted">PAYMENTS_MODE=fake stands in for Stripe Checkout on localhost. Production uses Stripe and activates orders only from signed webhooks.</p>
+  <form method="post" action="/dev/fake-checkout/{{ order_id }}"><button class="btn wide">Simulate successful payment</button></form>
+</div>
+{% endblock %}

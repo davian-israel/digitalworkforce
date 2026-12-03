@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Ontology · Digital Workforce{% endblock %}
+{% block content %}
+<h1>The Digital Workforce ontology</h1>
+<p class="lead">One model decides who can do what. Employees have capability bundles; bundles include finer skills; business functions require skills.
+An employee is qualified for a function when its inferred skills cover every requirement.</p>
+<p class="muted small">{{ triple_count }} asserted triples · <a href="/ontology.ttl">Download as OWL/Turtle</a></p>
+
+<h2>Qualification matrix (inferred)</h2>
+<div class="matrix-wrap">
+<table class="matrix">
+  <thead><tr><th></th>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr><th>{{ r.employee }}</th>
+      {% for c in r.cells %}
+      {% if c.ok %}<td class="yes">✓</td>{% else %}<td class="no" title="Missing: {{ c.note }}">–</td>{% endif %}
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="small muted">Hover a dash to see the missing capabilities.</p>
+
+{% for cls in classes %}
+<h2>{{ cls.name }}</h2>
+<div class="concepts">
+  {% for c in cls.concepts %}
+  <div class="card concept">
+    <p class="mono small muted">{{ c.iri }}</p>
+    <h4>{{ c.label }}</h4>
+    <p class="small">{{ c.comment }}</p>
+    {% if !c.relations.is_empty() %}<p class="small muted">{{ c.relations }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

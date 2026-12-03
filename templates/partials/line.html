@@ -1,0 +1,12 @@
+<div class="card line" id="line-{{ id }}">
+  <div class="line-head">
+    <label>Digital employee
+      <select name="emp" hx-get="/order/functions" hx-target="#fns-{{ id }}" hx-trigger="change">
+        <option value="{{ id }}:">Choose an employee…</option>
+        {% for o in options %}<option value="{{ id }}:{{ o.code }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="button" class="link" onclick="this.closest('.line').remove(); htmx.trigger('#order-form', 'change')">Remove</button>
+  </div>
+  <div id="fns-{{ id }}">{{ functions_html|safe }}</div>
+</div>

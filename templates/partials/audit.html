@@ -1,0 +1,15 @@
+{% if let Some(e) = error %}<p class="alert">{{ e }}</p>{% endif %}
+<div class="audit-head">
+  <h4>Audit trail</h4>
+  <button type="button" class="link" hx-get="/hires/{{ hire_id }}/verify" hx-target="#verify-{{ hire_id }}">Verify hash chain</button>
+  <span id="verify-{{ hire_id }}"></span>
+</div>
+<ol class="audit">
+  {% for e in events %}
+  <li class="ev ev-{{ e.kind }}">
+    <div class="ev-top"><span class="seq">#{{ e.seq }}</span> <code>{{ e.action }}</code> <span class="actor">{{ e.actor }}</span> <time>{{ e.at }}</time></div>
+    <div class="detail">{{ e.detail }}</div>
+    <div class="hash" title="{{ e.hash }}">sha256 {{ e.hash_short }}…</div>
+  </li>
+  {% endfor %}
+</ol>

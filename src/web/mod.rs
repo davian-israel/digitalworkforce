@@ -31,7 +31,8 @@ use views::*;
 
 pub fn router(state: AppState) -> Router {
     let mut router = Router::new()
-        .route("/", get(index))
+        .route("/", get(landing))
+        .route("/team", get(index))
         .route("/ontology", get(ontology_page))
         .route("/ontology.ttl", get(ontology_turtle))
         // ordering + checkout
@@ -117,6 +118,103 @@ async fn index(State(s): State<AppState>, MaybeCustomer(me): MaybeCustomer) -> H
         })
         .collect();
     render(IndexTpl { signed_in: me.is_some(), cards, function_count: s.catalog.functions.len() })
+}
+
+/// A realistic first task per business function, shown on the hero badges.
+fn sample_task(function_code: &str) -> (&'static str, &'static str) {
+    match function_code {
+        "bookkeeping" => ("Reconcile November's bank feed and flag anything uncategorised", "214 lines matched, 3 flagged for your review"),
+        "invoicing" => ("Chase the three invoices more than 30 days overdue", "3 reminders sent, 1 payment promised for Friday"),
+        "appointments" => ("Move Mrs Patel's Thursday visit to Friday morning", "Rebooked for Friday 09:30 and confirmation sent"),
+        "rota" => ("Cover Sunday's late shift after Sam called in sick", "Shift covered by Priya, rota republished"),
+        "compliance" => ("Check which policies are due for review this month", "4 policies due, review actions raised"),
+        "cqc" => ("Map this quarter's supervision records to the Safe key question", "Readiness 82%, 2 evidence gaps listed"),
+        "customer_service" => ("Answer this morning's enquiries about weekend opening", "11 replies sent, 1 passed to you"),
+        "complaints" => ("Log and acknowledge the complaint about a missed visit", "Logged, acknowledged within 2 hours"),
+        _ => ("Handle today's queue", "Queue cleared"),
+    }
+}
+
+fn short_hash(input: &str) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(input.as_bytes()))[..10].to_string()
+}
+
+async fn landing(State(s): State<AppState>, MaybeCustomer(me): MaybeCustomer) -> HtmlResult {
+    let slides: Vec<SlideVm> = s
+        .catalog
+        .offerings
+        .iter()
+        .filter_map(|o| {
+            let fns = s.catalog.functions_for(o);
+            let first = *fns.first()?;
+            let (task, outcome) = sample_task(&first.code);
+            let mut prev = String::from("genesis");
+            let mut minute = 0;
+            let mut lines = Vec::new();
+            for step in first.playbook.iter().take(4) {
+                minute += 2;
+                prev = short_hash(&format!("{prev}{step}"));
+                lines.push(ShiftLineVm { time: format!("09:{minute:02}"), text: step.clone(), hash: prev.clone() });
+            }
+            Some(SlideVm {
+                code: o.code.clone(),
+                initial: o.name.chars().take(1).collect(),
+                name: o.name.clone(),
+                role: o.role.clone(),
+                function: first.name.clone(),
+                functions: fns.iter().map(|f| f.name.clone()).collect(),
+                task: task.into(),
+                lines,
+                outcome: outcome.into(),
+                price: o.monthly_price.to_string(),
+            })
+        })
+        .collect();
+
+    let rows: Vec<RateRowVm> = s
+        .catalog
+        .offerings
+        .iter()
+        .map(|o| {
+            let fns = s.catalog.functions_for(o);
+            let cheapest = fns.iter().min_by_key(|f| f.addon_price);
+            RateRowVm {
+                code: o.code.clone(),
+                name: o.name.clone(),
+                role: o.role.clone(),
+                tagline: o.tagline.clone(),
+                base: o.monthly_price.to_string(),
+                functions: fns.iter().map(|f| RateFnVm { name: f.name.clone(), price: f.addon_price.to_string() }).collect(),
+                max: o.max_functions,
+                example_total: cheapest.map(|f| (o.monthly_price + f.addon_price).to_string()).unwrap_or_else(|| o.monthly_price.to_string()),
+                example_function: cheapest.map(|f| f.name.clone()).unwrap_or_default(),
+            }
+        })
+        .collect();
+
+    // Worked example of the team discount, priced by the real domain rules.
+    let example = [("ledger", "bookkeeping"), ("echo", "customer_service"), ("tempo", "rota")];
+    let reqs: Vec<LineRequest> = example
+        .iter()
+        .map(|(o, f)| LineRequest { offering_code: o.to_string(), function_codes: vec![f.to_string()] })
+        .collect();
+    let q = quote(&s.catalog, &reqs);
+    let team_example = q
+        .lines
+        .iter()
+        .map(|l| format!("{} for {}", l.employee_name, l.function_names.join(", ").to_lowercase()))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    render(LandingTpl {
+        signed_in: me.is_some(),
+        slides,
+        rows,
+        team_example,
+        team_example_total: q.total.to_string(),
+        team_example_saving: q.discount.to_string(),
+    })
 }
 
 async fn ontology_page(State(s): State<AppState>, MaybeCustomer(me): MaybeCustomer) -> HtmlResult {

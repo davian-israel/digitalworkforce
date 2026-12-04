@@ -210,3 +210,52 @@ pub struct FakeCheckoutTpl {
     pub order_id: String,
     pub total: String,
 }
+
+// ---------- main landing page ----------
+
+pub struct ShiftLineVm {
+    pub time: String,
+    pub text: String,
+    pub hash: String,
+}
+
+pub struct SlideVm {
+    pub code: String,
+    pub initial: String,
+    pub name: String,
+    pub role: String,
+    pub function: String,
+    pub functions: Vec<String>,
+    pub task: String,
+    pub lines: Vec<ShiftLineVm>,
+    pub outcome: String,
+    pub price: String,
+}
+
+pub struct RateFnVm {
+    pub name: String,
+    pub price: String,
+}
+
+pub struct RateRowVm {
+    pub code: String,
+    pub name: String,
+    pub role: String,
+    pub tagline: String,
+    pub base: String,
+    pub functions: Vec<RateFnVm>,
+    pub max: usize,
+    pub example_total: String,
+    pub example_function: String,
+}
+
+#[derive(Template)]
+#[template(path = "landing.html")]
+pub struct LandingTpl {
+    pub signed_in: bool,
+    pub slides: Vec<SlideVm>,
+    pub rows: Vec<RateRowVm>,
+    pub team_example: String,
+    pub team_example_total: String,
+    pub team_example_saving: String,
+}

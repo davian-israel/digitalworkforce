@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Digital Workforce: hire AI employees that show their working{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/landing.css">{% endblock %}
+{% block main_class %}landing{% endblock %}
+{% block content %}
+
+<section class="lp-hero">
+  <div class="lp-hero-inner">
+    <div class="lp-hero-copy">
+      <h1>Hire staff who show their working.</h1>
+      <p class="lp-hero-lead">Digital employees that run whole business functions: bookkeeping, scheduling, compliance and customer service. Every step goes on a timesheet you can check, and anything risky waits for you.</p>
+      <div class="lp-hero-actions">
+        <a class="l-btn l-btn-primary" href="/order">Build your team</a>
+        <a class="l-btn l-btn-quiet" href="#pricing">See pricing</a>
+      </div>
+      <p class="lp-hero-note">From £149 a month per employee. Pay monthly, cancel any time.</p>
+    </div>
+
+    <div class="shift" data-carousel aria-roledescription="carousel" aria-label="Digital employees at work">
+      <div class="shift-tabs" role="tablist" aria-label="Choose an employee">
+        {% for sl in slides %}
+        <button class="shift-tab tab-{{ sl.code }}" role="tab" id="tab-{{ sl.code }}" aria-controls="slide-{{ sl.code }}"
+                aria-selected="{% if loop.first %}true{% else %}false{% endif %}" tabindex="{% if loop.first %}0{% else %}-1{% endif %}">{{ sl.name }}</button>
+        {% endfor %}
+      </div>
+
+      <div class="shift-stage">
+        {% for sl in slides %}
+        <article class="slide c-{{ sl.code }}{% if loop.first %} is-active{% endif %}" id="slide-{{ sl.code }}" role="tabpanel"
+                 aria-labelledby="tab-{{ sl.code }}" aria-roledescription="slide" {% if !loop.first %}hidden{% endif %}>
+          <div class="idcard">
+            <div class="idcard-clip" aria-hidden="true"></div>
+            <div class="idcard-band"></div>
+            <div class="idcard-body">
+              <div class="idcard-photo" aria-hidden="true">{{ sl.initial }}</div>
+              <h2 class="idcard-name">{{ sl.name }}</h2>
+              <p class="idcard-role">{{ sl.role }}</p>
+              <ul class="idcard-skills">
+                {% for f in sl.functions %}<li>{{ f }}</li>{% endfor %}
+              </ul>
+              <p class="idcard-rate">{{ sl.price }}<span>/month base</span></p>
+            </div>
+          </div>
+
+          <div class="sheet">
+            <header class="sheet-head">
+              <p class="sheet-title">Timesheet, {{ sl.function }}</p>
+              <p class="sheet-task">“{{ sl.task }}”</p>
+            </header>
+            <ol class="sheet-lines">
+              {% for ln in sl.lines %}
+              <li style="--i: {{ loop.index0 }}">
+                <time>{{ ln.time }}</time>
+                <span class="sheet-step">{{ ln.text }}</span>
+                <code class="sheet-hash" title="Linked to the entry before it">{{ ln.hash }}</code>
+              </li>
+              {% endfor %}
+            </ol>
+            <p class="sheet-done" style="--i: {{ sl.lines.len() }}">Done: {{ sl.outcome }}</p>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+
+      <div class="shift-controls">
+        <button class="shift-nav" data-prev aria-label="Previous employee"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
+        <button class="shift-nav" data-pause aria-label="Pause rotation"><svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg><svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11l9-5.5z"/></svg></button>
+        <button class="shift-nav" data-next aria-label="Next employee"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="lp-steps-band">
+  <div class="wrap">
+    <h2 class="section-title">How a shift works</h2>
+    <ol class="lp-steps">
+      <li>
+        <h3>Hire for a function</h3>
+        <p>Pick an employee and the business functions it will run. We only offer the functions it's qualified for.</p>
+      </li>
+      <li>
+        <h3>Hand over the work</h3>
+        <p>Give it tasks in plain English. It follows a set playbook for that function, step by step.</p>
+      </li>
+      <li>
+        <h3>Check the timesheet</h3>
+        <p>Every step is logged and linked to the one before, so any later change shows. Refunds, legal or safeguarding steps wait for your sign-off.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="pricing" id="pricing">
+  <div class="wrap">
+    <div class="pricing-head">
+      <h2 class="section-title">Rate card</h2>
+      <p class="pricing-lead">Each employee has a monthly base rate. Each business function you give it adds to that. Prices exclude VAT and are billed monthly by Stripe.</p>
+    </div>
+
+    <div class="rates" role="list">
+      {% for r in rows %}
+      <div class="rate c-{{ r.code }}" role="listitem">
+        <div class="rate-who">
+          <h3>{{ r.name }}</h3>
+          <p class="rate-role">{{ r.role }}</p>
+          <p class="rate-tag">{{ r.tagline }}</p>
+        </div>
+        <div class="rate-base">
+          <p class="rate-amount">{{ r.base }}</p>
+          <p class="rate-unit">a month, base rate</p>
+        </div>
+        <div class="rate-fns">
+          <p class="rate-fns-title">Can run up to {{ r.max }} of:</p>
+          <ul>
+            {% for f in r.functions %}<li><span>{{ f.name }}</span><span class="rate-fn-price">+{{ f.price }}</span></li>{% endfor %}
+          </ul>
+        </div>
+        <div class="rate-cta">
+          <p class="rate-example">From {{ r.example_total }}/month with {{ r.example_function|lower }}</p>
+          <a class="l-btn l-btn-outline" href="/order?employee={{ r.code }}">Hire {{ r.name }}</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="team-deal">
+      <div class="deal-tiers">
+        <p><strong>10% off</strong> the whole team when you hire 3 or more employees</p>
+        <p><strong>15% off</strong> with 5 or more</p>
+      </div>
+      <p class="deal-example">For example: {{ team_example }} comes to <strong>{{ team_example_total }} a month</strong>, saving {{ team_example_saving }}.</p>
+    </div>
+
+    <ul class="included">
+      <li>Tamper-evident timesheet for every employee</li>
+      <li>Risky steps wait for a person to approve</li>
+      <li>Passwordless sign-in for your team</li>
+      <li>Change cards, see invoices or cancel in the billing portal</li>
+    </ul>
+  </div>
+</section>
+
+<section class="closing">
+  <div class="wrap closing-inner">
+    <h2>Start with one employee this week.</h2>
+    <p>Choose who you need, pay by card, and give them their first task as soon as payment clears.</p>
+    <a class="l-btn l-btn-primary" href="/order">Build your team</a>
+  </div>
+</section>
+
+<script>
+(() => {
+  const root = document.querySelector('[data-carousel]');
+  if (!root) return;
+  const tabs = [...root.querySelectorAll('[role=tab]')];
+  const slides = [...root.querySelectorAll('.slide')];
+  const pauseBtn = root.querySelector('[data-pause]');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let i = 0, timer = null, userPaused = reduce;
+
+  function show(n, focus) {
+    i = (n + slides.length) % slides.length;
+    slides.forEach((s, k) => {
+      const on = k === i;
+      s.hidden = !on;
+      s.classList.toggle('is-active', on);
+    });
+    tabs.forEach((t, k) => {
+      t.setAttribute('aria-selected', k === i);
+      t.tabIndex = k === i ? 0 : -1;
+    });
+    if (focus) tabs[i].focus();
+  }
+  function start() { stop(); if (!userPaused) timer = setInterval(() => show(i + 1), 7000); }
+  function stop() { clearInterval(timer); timer = null; }
+  function setPaused(p) {
+    userPaused = p;
+    root.classList.toggle('is-paused', p);
+    pauseBtn.setAttribute('aria-label', p ? 'Play rotation' : 'Pause rotation');
+    p ? stop() : start();
+  }
+
+  tabs.forEach((t, k) => {
+    t.addEventListener('click', () => { show(k); start(); });
+    t.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight') { show(i + 1, true); start(); }
+      if (e.key === 'ArrowLeft') { show(i - 1, true); start(); }
+    });
+  });
+  root.querySelector('[data-prev]').addEventListener('click', () => { show(i - 1); start(); });
+  root.querySelector('[data-next]').addEventListener('click', () => { show(i + 1); start(); });
+  pauseBtn.addEventListener('click', () => setPaused(!userPaused));
+  root.addEventListener('mouseenter', stop);
+  root.addEventListener('mouseleave', start);
+  root.addEventListener('focusin', stop);
+  root.addEventListener('focusout', e => { if (!root.contains(e.relatedTarget)) start(); });
+  setPaused(userPaused);
+})();
+</script>
+{% endblock %}

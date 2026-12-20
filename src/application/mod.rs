@@ -2,6 +2,8 @@
 //! Stripe and email.
 
 pub mod agent;
+pub mod collaboration;
+pub mod teammate;
 
 use std::sync::Arc;
 
@@ -15,7 +17,7 @@ use crate::domain::audit::{verify_chain, ChainVerdict};
 use crate::domain::catalog::Catalog;
 use crate::domain::identity::{self, LinkCheck, Secret};
 use crate::domain::ordering::{Customer, LineRequest, Order, OrderIssue, OrderStatus};
-use crate::domain::workforce::{Hire, HireStatus, WorkforceError};
+use crate::domain::workforce::{Hire, HireStatus, TaskStatus, WorkforceError};
 use crate::infrastructure::mailer::Mailer;
 use crate::infrastructure::postgres as repo;
 use crate::infrastructure::stripe::{CheckoutLine, CheckoutRequest, PaymentGateway};
@@ -26,6 +28,7 @@ pub struct AppState {
     pub pool: PgPool,
     pub catalog: Arc<Catalog>,
     pub executor: Arc<dyn AgentExecutor>,
+    pub brain: Arc<dyn teammate::TeammateBrain>,
     pub payments: Arc<dyn PaymentGateway>,
     pub mailer: Arc<dyn Mailer>,
     pub config: Arc<Config>,
@@ -37,6 +40,8 @@ pub enum UseCaseError {
     NotFound,
     #[error(transparent)]
     Workforce(#[from] WorkforceError),
+    #[error(transparent)]
+    Collaboration(#[from] crate::domain::collaboration::CollaborationError),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -284,17 +289,42 @@ pub async fn sign_out(state: &AppState, session_token: &str) -> Result<(), UseCa
 
 // ===================== Workforce + audit =====================
 
-async fn owned_hire(state: &AppState, customer: &Customer, hire_id: Uuid) -> Result<Hire, UseCaseError> {
+pub(crate) async fn owned_hire(state: &AppState, customer: &Customer, hire_id: Uuid) -> Result<Hire, UseCaseError> {
     match repo::find_hire(&state.pool, hire_id).await? {
         Some(h) if h.customer_id == customer.id => Ok(h),
         _ => Err(UseCaseError::NotFound),
     }
 }
 
+/// What happened when an employee ran a task, for chat replies and calls.
+#[derive(Debug, Clone)]
+pub struct TaskReport {
+    pub task_id: Uuid,
+    pub function_name: String,
+    pub instruction: String,
+    pub status: TaskStatus,
+    pub steps_done: Vec<String>,
+    pub awaiting: Option<String>,
+    pub reason: Option<String>,
+}
+
 /// Use case: give one of the customer's employees a task within a business
 /// function it was hired for. Suspended (unpaid) employees refuse work.
-pub async fn run_task(state: &AppState, customer: &Customer, hire_id: Uuid, function_code: &str, instruction: &str) -> Result<(), UseCaseError> {
+pub async fn run_task(state: &AppState, customer: &Customer, hire_id: Uuid, function_code: &str, instruction: &str) -> Result<TaskReport, UseCaseError> {
     let hire = owned_hire(state, customer, hire_id).await?;
+    run_task_as(state, customer, &hire, function_code, instruction, "workspace").await
+}
+
+/// Runs a task for an already-authorised hire. `channel` records where the
+/// work was handed over (workspace form, team chat, direct message, call).
+pub(crate) async fn run_task_as(
+    state: &AppState,
+    customer: &Customer,
+    hire: &Hire,
+    function_code: &str,
+    instruction: &str,
+    channel: &str,
+) -> Result<TaskReport, UseCaseError> {
     let task = hire.assign_task(function_code, instruction)?;
     let offering = state.catalog.offering(&hire.offering_code).ok_or(UseCaseError::NotFound)?;
     let function = state.catalog.function(&task.function_code).ok_or(UseCaseError::NotFound)?;
@@ -303,18 +333,38 @@ pub async fn run_task(state: &AppState, customer: &Customer, hire_id: Uuid, func
         .executor
         .execute(AgentContext {
             employee_name: hire.display_name.clone(),
-            employee_role: offering.role.clone(),
+            employee_role: hire.title_or(&offering.role).to_string(),
             function_name: function.name.clone(),
             playbook: function.playbook.clone(),
             instruction: task.instruction.clone(),
         })
         .await?;
 
+    let mut report = TaskReport {
+        task_id: task.id,
+        function_name: function.name.clone(),
+        instruction: task.instruction.clone(),
+        status: outcome.status,
+        steps_done: vec![],
+        awaiting: None,
+        reason: None,
+    };
+    for a in &outcome.actions {
+        match a.action.as_str() {
+            "agent.step" => report.steps_done.extend(a.detail["name"].as_str().map(String::from)),
+            "agent.escalated" => {
+                report.awaiting = a.detail["awaiting"].as_str().map(String::from);
+                report.reason = a.detail["reason"].as_str().map(String::from);
+            }
+            _ => {}
+        }
+    }
+
     let agent_actor = format!("agent:{}", hire.display_name);
     let mut entries = vec![(
         format!("customer:{}", customer.email),
         "task.assigned".to_string(),
-        json!({ "task": task.id.to_string(), "function": function.name, "instruction": task.instruction }),
+        json!({ "task": task.id.to_string(), "function": function.name, "instruction": task.instruction, "via": channel }),
     )];
     entries.extend(outcome.actions.into_iter().map(|a| (agent_actor.clone(), a.action, a.detail)));
 
@@ -322,7 +372,7 @@ pub async fn run_task(state: &AppState, customer: &Customer, hire_id: Uuid, func
     repo::save_task(&mut tx, &task, outcome.status, state.executor.name()).await?;
     repo::append_audit(&mut tx, hire.id, entries).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(report)
 }
 
 pub async fn audit_trail(state: &AppState, customer: &Customer, hire_id: Uuid) -> Result<Vec<crate::domain::audit::AuditEvent>, UseCaseError> {

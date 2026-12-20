@@ -17,7 +17,9 @@ use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
+use crate::application::collaboration::{self as collab, Teammate, Thread};
 use crate::application::{self, AppState, UseCaseError};
+use crate::domain::collaboration::Author;
 use crate::config::PaymentsMode;
 use crate::domain::audit::ChainVerdict;
 use crate::domain::identity::LinkCheck;
@@ -54,6 +56,15 @@ pub fn router(state: AppState) -> Router {
         .route("/hires/{id}/tasks", post(assign_task))
         .route("/hires/{id}/audit", get(audit_partial))
         .route("/hires/{id}/verify", get(verify))
+        .route("/hires/{id}/identity", get(identity_partial).post(rename_hire))
+        // working with the team: group chat, direct messages, calls
+        .route("/chat", get(team_chat))
+        .route("/chat/messages", get(messages_partial).post(post_message))
+        .route("/chat/{hire_id}", get(direct_chat))
+        .route("/calls", post(start_call))
+        .route("/calls/{id}", get(call_page))
+        .route("/calls/{id}/say", post(call_say))
+        .route("/calls/{id}/end", post(end_call))
         .route("/healthz", get(|| async { "ok" }));
 
     if state.config.payments == PaymentsMode::Fake {
@@ -131,6 +142,11 @@ fn sample_task(function_code: &str) -> (&'static str, &'static str) {
         "cqc" => ("Map this quarter's supervision records to the Safe key question", "Readiness 82%, 2 evidence gaps listed"),
         "customer_service" => ("Answer this morning's enquiries about weekend opening", "11 replies sent, 1 passed to you"),
         "complaints" => ("Log and acknowledge the complaint about a missed visit", "Logged, acknowledged within 2 hours"),
+        "social_media" => ("Plan next week's posts for the winter offer", "5 posts drafted and scheduled for review"),
+        "email_marketing" => ("Send the January newsletter to opted-in customers", "Sent to 312 contacts, consent checked"),
+        "lead_followup" => ("Reply to yesterday's website enquiries", "6 leads answered, 2 discovery calls booked"),
+        "sales_pipeline" => ("Send the proposal to the Hendersons and book a follow-up", "Proposal sent, follow-up in the diary for Tuesday"),
+        "reception" => ("Answer calls over lunch and pass on messages", "9 calls answered, 3 messages passed on"),
         _ => ("Handle today's queue", "Queue cleared"),
     }
 }
@@ -618,7 +634,6 @@ async fn workspace(State(s): State<AppState>, SignedIn(me): SignedIn) -> HtmlRes
     let orders = repo::orders_for_customer(&s.pool, me.id).await?;
     let mut hires = Vec::new();
     for h in repo::hires_for_customer(&s.pool, me.id).await? {
-        let offering = s.catalog.offering(&h.offering_code);
         let functions: Vec<HireFnVm> = h
             .function_codes
             .iter()
@@ -630,11 +645,10 @@ async fn workspace(State(s): State<AppState>, SignedIn(me): SignedIn) -> HtmlRes
             Ok(html) => html,
             Err(e) => return use_case_response(e),
         };
+        let identity_html = identity_tpl(&s, &h, false, None).render()?;
         hires.push(HireVm {
-            initial: h.display_name.chars().take(1).collect(),
+            identity_html,
             id: h.id.to_string(),
-            display_name: h.display_name.clone(),
-            role: offering.map(|o| o.role.clone()).unwrap_or_default(),
             active: h.status == HireStatus::Active,
             functions,
             example,
@@ -668,7 +682,7 @@ struct TaskForm {
 
 async fn assign_task(State(s): State<AppState>, SignedIn(me): SignedIn, Path(id): Path<Uuid>, Form(form): Form<TaskForm>) -> HtmlResult {
     let error = match application::run_task(&s, &me, id, &form.function_code, &form.instruction).await {
-        Ok(()) => None,
+        Ok(_) => None,
         Err(UseCaseError::Workforce(e)) => Some(e.to_string()),
         Err(e) => return use_case_response(e),
     };
@@ -695,4 +709,333 @@ async fn verify(State(s): State<AppState>, SignedIn(me): SignedIn, Path(id): Pat
         ChainVerdict::Broken { seq, reason } => format!(r#"<span class="badge bad">✗ Broken at #{seq}: {reason}</span>"#),
     };
     Ok(Html(html).into_response())
+}
+
+// ---------- naming ----------
+
+fn initial_of(name: &str) -> String {
+    name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+}
+
+fn identity_tpl(s: &AppState, h: &crate::domain::workforce::Hire, editing: bool, error: Option<String>) -> IdentityTpl {
+    let product = s.catalog.offering(&h.offering_code).map(|o| format!("{} ({})", o.role, o.name)).unwrap_or_default();
+    let role = s.catalog.offering(&h.offering_code).map(|o| o.role.clone()).unwrap_or_default();
+    IdentityTpl {
+        id: h.id.to_string(),
+        initial: initial_of(&h.display_name),
+        display_name: h.display_name.clone(),
+        title: h.title_or(&role).to_string(),
+        custom_title: h.job_title.clone().unwrap_or_default(),
+        product,
+        active: h.status == HireStatus::Active,
+        editing,
+        error,
+    }
+}
+
+#[derive(Deserialize)]
+struct EditQuery {
+    edit: Option<u8>,
+}
+
+async fn identity_partial(State(s): State<AppState>, SignedIn(me): SignedIn, Path(id): Path<Uuid>, Query(q): Query<EditQuery>) -> HtmlResult {
+    match application::owned_hire(&s, &me, id).await {
+        Ok(h) => render(identity_tpl(&s, &h, q.edit.is_some(), None)),
+        Err(e) => use_case_response(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct IdentityForm {
+    name: String,
+    #[serde(default)]
+    job_title: String,
+}
+
+async fn rename_hire(State(s): State<AppState>, SignedIn(me): SignedIn, Path(id): Path<Uuid>, Form(form): Form<IdentityForm>) -> HtmlResult {
+    let error = match collab::rename_hire(&s, &me, id, &form.name, &form.job_title).await {
+        Ok(()) => None,
+        Err(UseCaseError::Workforce(e)) => Some(e.to_string()),
+        Err(e) => return use_case_response(e),
+    };
+    let mut h = match application::owned_hire(&s, &me, id).await {
+        Ok(h) => h,
+        Err(e) => return use_case_response(e),
+    };
+    if error.is_some() {
+        h.display_name = form.name.clone();
+        h.job_title = Some(form.job_title.clone()).filter(|t| !t.trim().is_empty());
+    }
+    let editing = error.is_some();
+    render(identity_tpl(&s, &h, editing, error))
+}
+
+// ---------- team chat + direct messages ----------
+
+fn parse_thread(raw: &str) -> Option<Thread> {
+    if raw == "team" { Some(Thread::Team) } else { raw.parse::<Uuid>().ok().map(Thread::Direct) }
+}
+
+fn thread_key(t: Thread) -> String {
+    match t {
+        Thread::Team => "team".into(),
+        Thread::Direct(id) => id.to_string(),
+    }
+}
+
+fn member_vms(team: &[Teammate], selected: Option<Uuid>) -> Vec<MemberVm> {
+    team.iter()
+        .map(|t| MemberVm {
+            id: t.hire.id.to_string(),
+            initial: initial_of(&t.member.name),
+            name: t.member.name.clone(),
+            title: t.member.title.clone(),
+            active: t.member.active,
+            selected: selected == Some(t.hire.id),
+        })
+        .collect()
+}
+
+fn messages_tpl(view: &collab::ThreadView, thread: Thread, error: Option<String>) -> MessagesTpl {
+    let messages = view
+        .messages
+        .iter()
+        .map(|m| {
+            let (kind, author, title) = match &m.author {
+                Author::Customer => ("me", "You".to_string(), String::new()),
+                Author::System => ("system", String::new(), String::new()),
+                Author::Employee(id) => match view.team.iter().find(|t| t.hire.id == *id) {
+                    Some(t) => ("agent", t.member.name.clone(), t.member.title.clone()),
+                    None => ("agent", "Former employee".to_string(), String::new()),
+                },
+            };
+            MessageVm {
+                kind: kind.into(),
+                initial: initial_of(&author),
+                author,
+                title,
+                body: m.body.clone(),
+                time: m.created_at.with_timezone(&chrono_tz_london()).format("%d %b %H:%M").to_string(),
+                has_task: m.task_id.is_some(),
+            }
+        })
+        .collect();
+    let empty_hint = match thread {
+        Thread::Team => "Say good morning to the team, ask \"any update?\" for a stand-up, or hand over work with \"@Name please …\".".into(),
+        Thread::Direct(_) => "Start a one-to-one. Ask what they can do, or start with \"please\" to hand over a task.".into(),
+    };
+    MessagesTpl { messages, error, empty_hint }
+}
+
+/// UK time without pulling in a timezone database: GMT, or BST from the last
+/// Sunday of March to the last Sunday of October (01:00 UTC changeovers).
+fn chrono_tz_london() -> chrono::FixedOffset {
+    use chrono::{Datelike, TimeZone, Utc, Weekday};
+    let now = Utc::now();
+    let last_sunday = |month: u32| {
+        let mut d = chrono::NaiveDate::from_ymd_opt(now.year(), month + 1, 1).unwrap().pred_opt().unwrap();
+        while d.weekday() != Weekday::Sun {
+            d = d.pred_opt().unwrap();
+        }
+        Utc.from_utc_datetime(&d.and_hms_opt(1, 0, 0).unwrap())
+    };
+    let bst = now >= last_sunday(3) && now < last_sunday(10);
+    chrono::FixedOffset::east_opt(if bst { 3600 } else { 0 }).unwrap()
+}
+
+async fn chat_page(s: &AppState, me: &crate::domain::ordering::Customer, thread: Thread) -> HtmlResult {
+    let view = match collab::thread(s, me, thread).await {
+        Ok(v) => v,
+        Err(e) => return use_case_response(e),
+    };
+    let selected = match thread {
+        Thread::Direct(id) => Some(id),
+        Thread::Team => None,
+    };
+    let (heading, subheading, placeholder, can_call) = match thread {
+        Thread::Team => (
+            "Team chat".to_string(),
+            format!("{} teammate{} in the room", view.team.len(), if view.team.len() == 1 { "" } else { "s" }),
+            "Message the team… e.g. @team any update?".to_string(),
+            view.team.iter().any(|t| t.member.active),
+        ),
+        Thread::Direct(id) => {
+            let t = view.team.iter().find(|t| t.hire.id == id);
+            (
+                t.map(|t| t.member.name.clone()).unwrap_or_default(),
+                t.map(|t| format!("{} · {}", t.member.title, t.member.functions.iter().map(|f| f.name.clone()).collect::<Vec<_>>().join(", "))).unwrap_or_default(),
+                format!("Message {}…", t.map(|t| t.member.name.clone()).unwrap_or_default()),
+                t.is_some_and(|t| t.member.active),
+            )
+        }
+    };
+    let calls = repo::recent_calls(&s.pool, me.id, 5)
+        .await?
+        .into_iter()
+        .map(|(id, hire, status, started, summary)| CallLogVm {
+            id: id.to_string(),
+            with: match hire {
+                None => "Team huddle".into(),
+                Some(h) => view.team.iter().find(|t| t.hire.id == h).map(|t| format!("Call with {}", t.member.name)).unwrap_or_else(|| "Call".into()),
+            },
+            when: started.with_timezone(&chrono_tz_london()).format("%d %b %H:%M").to_string(),
+            live: status == "live",
+            summary: summary.unwrap_or_default(),
+        })
+        .collect();
+    let messages_html = messages_tpl(&view, thread, None).render()?;
+    render(ChatTpl {
+        signed_in: true,
+        business_name: me.business_name.clone(),
+        thread: thread_key(thread),
+        heading,
+        subheading,
+        placeholder,
+        members: member_vms(&view.team, selected),
+        messages_html,
+        call_target: thread_key(thread),
+        can_call,
+        calls,
+    })
+}
+
+async fn team_chat(State(s): State<AppState>, SignedIn(me): SignedIn) -> HtmlResult {
+    chat_page(&s, &me, Thread::Team).await
+}
+
+async fn direct_chat(State(s): State<AppState>, SignedIn(me): SignedIn, Path(hire_id): Path<Uuid>) -> HtmlResult {
+    chat_page(&s, &me, Thread::Direct(hire_id)).await
+}
+
+#[derive(Deserialize)]
+struct ThreadQuery {
+    thread: String,
+}
+
+async fn render_messages(s: &AppState, me: &crate::domain::ordering::Customer, thread: Thread, error: Option<String>) -> HtmlResult {
+    match collab::thread(s, me, thread).await {
+        Ok(view) => render(messages_tpl(&view, thread, error)),
+        Err(e) => use_case_response(e),
+    }
+}
+
+async fn messages_partial(State(s): State<AppState>, SignedIn(me): SignedIn, Query(q): Query<ThreadQuery>) -> HtmlResult {
+    let Some(thread) = parse_thread(&q.thread) else { return Ok(not_found()) };
+    render_messages(&s, &me, thread, None).await
+}
+
+#[derive(Deserialize)]
+struct PostForm {
+    thread: String,
+    body: String,
+}
+
+async fn post_message(State(s): State<AppState>, SignedIn(me): SignedIn, Form(form): Form<PostForm>) -> HtmlResult {
+    let Some(thread) = parse_thread(&form.thread) else { return Ok(not_found()) };
+    let error = match collab::post_message(&s, &me, thread, &form.body).await {
+        Ok(()) => None,
+        Err(UseCaseError::Collaboration(e)) => Some(e.to_string()),
+        Err(UseCaseError::Workforce(e)) => Some(e.to_string()),
+        Err(e) => return use_case_response(e),
+    };
+    render_messages(&s, &me, thread, error).await
+}
+
+// ---------- calls ----------
+
+#[derive(Deserialize)]
+struct CallForm {
+    with: String,
+}
+
+async fn start_call(State(s): State<AppState>, SignedIn(me): SignedIn, Form(form): Form<CallForm>) -> HtmlResult {
+    let Some(thread) = parse_thread(&form.with) else { return Ok(not_found()) };
+    let hire = match thread {
+        Thread::Team => None,
+        Thread::Direct(id) => Some(id),
+    };
+    match collab::start_call(&s, &me, hire).await {
+        Ok(id) => Ok(Redirect::to(&format!("/calls/{id}")).into_response()),
+        Err(UseCaseError::Collaboration(e)) => Ok((StatusCode::CONFLICT, Html(format!("<p>{e}</p><p><a href=\"/workspace\">Back to workspace</a></p>"))).into_response()),
+        Err(e) => use_case_response(e),
+    }
+}
+
+async fn call_page(State(s): State<AppState>, SignedIn(me): SignedIn, Path(id): Path<Uuid>) -> HtmlResult {
+    let view = match collab::call_view(&s, &me, id).await {
+        Ok(v) => v,
+        Err(e) => return use_case_response(e),
+    };
+    let name_of = |a: &Author| match a {
+        Author::Employee(h) => view.team.iter().find(|t| t.hire.id == *h).map(|t| t.member.name.clone()).unwrap_or_default(),
+        _ => "You".into(),
+    };
+    let huddle = view.call.is_huddle();
+    let heading = if huddle {
+        format!("{} team huddle", me.business_name)
+    } else {
+        view.participants.first().map(|t| format!("{}, {}", t.member.name, t.member.title)).unwrap_or_else(|| "Call".into())
+    };
+    let hint = if huddle {
+        "Talk to everyone, or say a name (\"Ledger, please chase the overdue invoices\") to hand work to one person. Start with \"please\" to hand over a task.".to_string()
+    } else {
+        "Talk naturally. Start with \"please\" to hand over a task; ask \"any update?\" for a status report. The summary goes into your chat when you hang up.".to_string()
+    };
+    let back = match view.call.hire_id {
+        Some(h) => format!("/chat/{h}"),
+        None => "/chat".into(),
+    };
+    render(CallTpl {
+        signed_in: true,
+        call_id: id.to_string(),
+        heading,
+        huddle,
+        live: view.call.status == crate::domain::collaboration::CallStatus::Live,
+        started_ms: view.call.started_at.timestamp_millis(),
+        participants: member_vms(&view.participants, None),
+        turns: view
+            .turns
+            .iter()
+            .map(|t| TurnVm {
+                mine: t.speaker == Author::Customer,
+                name: name_of(&t.speaker),
+                hire_id: t.speaker.hire_id().map(|h| h.to_string()).unwrap_or_default(),
+                text: t.text.clone(),
+            })
+            .collect(),
+        back,
+        hint,
+    })
+}
+
+#[derive(Deserialize)]
+struct SayForm {
+    text: String,
+}
+
+async fn call_say(State(s): State<AppState>, SignedIn(me): SignedIn, Path(id): Path<Uuid>, Form(form): Form<SayForm>) -> Response {
+    match collab::call_say(&s, &me, id, &form.text).await {
+        Ok(turns) => axum::Json(serde_json::json!({
+            "turns": turns.iter().map(|t| serde_json::json!({ "hire_id": t.hire_id.to_string(), "name": t.name, "text": t.text })).collect::<Vec<_>>()
+        }))
+        .into_response(),
+        Err(UseCaseError::Collaboration(e)) => axum::Json(serde_json::json!({ "error": e.to_string() })).into_response(),
+        Err(UseCaseError::Workforce(e)) => axum::Json(serde_json::json!({ "error": e.to_string() })).into_response(),
+        Err(UseCaseError::NotFound) => not_found(),
+        Err(e) => AppError(anyhow::anyhow!(e)).into_response(),
+    }
+}
+
+async fn end_call(State(s): State<AppState>, SignedIn(me): SignedIn, Path(id): Path<Uuid>) -> HtmlResult {
+    if let Err(e) = collab::end_call(&s, &me, id).await {
+        return use_case_response(e);
+    }
+    let back = match repo::find_call(&s.pool, id).await? {
+        Some(c) => match c.hire_id {
+            Some(h) => format!("/chat/{h}"),
+            None => "/chat".into(),
+        },
+        None => "/chat".into(),
+    };
+    Ok(Redirect::to(&back).into_response())
 }

@@ -1,0 +1,12 @@
+{% if messages.is_empty() %}<p class="chat-empty muted">{{ empty_hint }}</p>{% endif %}
+{% for m in messages %}
+<div class="msg msg-{{ m.kind }}">
+  {% if m.kind == "agent" %}<div class="avatar sm">{{ m.initial }}</div>{% endif %}
+  <div class="bubble">
+    {% if m.kind != "system" %}<div class="msg-meta"><strong>{{ m.author }}</strong>{% if !m.title.is_empty() %} · {{ m.title }}{% endif %} <time>{{ m.time }}</time></div>{% endif %}
+    <div class="msg-body">{{ m.body }}</div>
+    {% if m.has_task %}<div class="msg-task">Logged as a task on the audit trail</div>{% endif %}
+  </div>
+</div>
+{% endfor %}
+{% if let Some(e) = error %}<p class="alert">{{ e }}</p>{% endif %}

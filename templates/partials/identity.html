@@ -1,0 +1,29 @@
+<div class="identity" id="identity-{{ id }}">
+  {% if editing %}
+  <form class="identity-form" hx-post="/hires/{{ id }}/identity" hx-target="#identity-{{ id }}" hx-swap="outerHTML">
+    <label>Name<input name="name" value="{{ display_name }}" maxlength="40" required autocomplete="off"></label>
+    <label>Job title<input name="job_title" value="{{ custom_title }}" maxlength="60" placeholder="{{ product }}" autocomplete="off"></label>
+    {% if let Some(e) = error %}<p class="alert">{{ e }}</p>{% endif %}
+    <div class="cta-row">
+      <button class="btn small">Save</button>
+      <button type="button" class="btn small ghost" hx-get="/hires/{{ id }}/identity" hx-target="#identity-{{ id }}" hx-swap="outerHTML">Cancel</button>
+    </div>
+  </form>
+  {% else %}
+  <header>
+    <div class="avatar">{{ initial }}</div>
+    <div>
+      <h3>{{ display_name }}</h3>
+      <p class="muted">{{ title }}</p>
+    </div>
+    {% if active %}<span class="badge ok">Active</span>{% else %}<span class="badge bad">Suspended: payment due</span>{% endif %}
+  </header>
+  <div class="hire-actions">
+    <a class="btn small ghost" href="/chat/{{ id }}">Message</a>
+    {% if active %}
+    <form method="post" action="/calls" class="inline"><input type="hidden" name="with" value="{{ id }}"><button class="btn small ghost">📞 Call</button></form>
+    {% endif %}
+    <button type="button" class="link" hx-get="/hires/{{ id }}/identity?edit=1" hx-target="#identity-{{ id }}" hx-swap="outerHTML">Rename</button>
+  </div>
+  {% endif %}
+</div>

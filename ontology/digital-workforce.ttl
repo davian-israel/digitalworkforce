@@ -38,9 +38,21 @@ dw:Finance a dw:BusinessDomain ;
     rdfs:label "Finance" ;
     rdfs:comment "Money in, money out, and the books." .
 
+dw:FrontOffice a dw:BusinessDomain ;
+    rdfs:label "Front office" ;
+    rdfs:comment "The first voice and face of the business." .
+
+dw:Marketing a dw:BusinessDomain ;
+    rdfs:label "Marketing" ;
+    rdfs:comment "Getting found, and staying top of mind." .
+
 dw:Operations a dw:BusinessDomain ;
     rdfs:label "Operations" ;
     rdfs:comment "Time, people and diaries." .
+
+dw:Sales a dw:BusinessDomain ;
+    rdfs:label "Sales" ;
+    rdfs:comment "Turning enquiries into paying customers." .
 
 dw:AppointmentScheduling a dw:BusinessFunction ;
     rdfs:label "Appointment scheduling" ;
@@ -78,11 +90,41 @@ dw:CustomerService a dw:BusinessFunction ;
     dw:requiresCapability dw:EmailSupport, dw:LiveChat, dw:EscalationHandling ;
     dw:inDomain dw:CustomerExperience .
 
+dw:EmailMarketing a dw:BusinessFunction ;
+    rdfs:label "Email marketing" ;
+    rdfs:comment "Newsletters and offers sent to the right customers." ;
+    dw:requiresCapability dw:ContentWriting, dw:EmailCampaigns, dw:UkGdpr ;
+    dw:inDomain dw:Marketing .
+
 dw:InvoicingCreditControl a dw:BusinessFunction ;
     rdfs:label "Invoicing & credit control" ;
     rdfs:comment "Raise invoices and get paid on time." ;
     dw:requiresCapability dw:Invoicing, dw:CreditControl, dw:EmailSupport ;
     dw:inDomain dw:Finance .
+
+dw:LeadFollowUp a dw:BusinessFunction ;
+    rdfs:label "Lead follow-up" ;
+    rdfs:comment "Every enquiry answered and qualified the same day." ;
+    dw:requiresCapability dw:LeadQualification, dw:EmailSupport ;
+    dw:inDomain dw:Sales .
+
+dw:Reception a dw:BusinessFunction ;
+    rdfs:label "Reception & call handling" ;
+    rdfs:comment "Calls answered, messages taken and passed on." ;
+    dw:requiresCapability dw:CallAnswering, dw:MessageTaking, dw:EscalationHandling ;
+    dw:inDomain dw:FrontOffice .
+
+dw:SalesPipeline a dw:BusinessFunction ;
+    rdfs:label "Sales pipeline & proposals" ;
+    rdfs:comment "Deals tracked, proposals sent, follow-ups never missed." ;
+    dw:requiresCapability dw:PipelineManagement, dw:ProposalWriting ;
+    dw:inDomain dw:Sales .
+
+dw:SocialMediaMarketing a dw:BusinessFunction ;
+    rdfs:label "Social media marketing" ;
+    rdfs:comment "A steady calendar of posts on the channels your customers use." ;
+    dw:requiresCapability dw:ContentWriting, dw:SocialMediaManagement ;
+    dw:inDomain dw:Marketing .
 
 dw:StaffRota a dw:BusinessFunction ;
     rdfs:label "Staff rota" ;
@@ -108,6 +150,14 @@ dw:CalendarManagement a dw:Capability ;
     rdfs:comment "Bundle: diaries and time." ;
     dw:includesCapability dw:AppointmentBooking, dw:RotaPlanning .
 
+dw:CallAnswering a dw:Capability ;
+    rdfs:label "Call answering" ;
+    rdfs:comment "Answers calls in your business name." .
+
+dw:ContentWriting a dw:Capability ;
+    rdfs:label "Content writing" ;
+    rdfs:comment "Writes on-brand posts, blogs and newsletters." .
+
 dw:ConversationalSupport a dw:Capability ;
     rdfs:label "Conversational support" ;
     rdfs:comment "Bundle: talking to customers." ;
@@ -129,6 +179,10 @@ dw:DoubleEntryLedger a dw:Capability ;
     rdfs:label "Double-entry ledger" ;
     rdfs:comment "Posts balanced journals to a chart of accounts." .
 
+dw:EmailCampaigns a dw:Capability ;
+    rdfs:label "Email campaigns" ;
+    rdfs:comment "Builds segmented, GDPR-compliant email campaigns." .
+
 dw:EmailSupport a dw:Capability ;
     rdfs:label "Email support" ;
     rdfs:comment "Answers customer email." .
@@ -146,13 +200,39 @@ dw:FinancialRecords a dw:Capability ;
     rdfs:comment "Bundle: keeping a complete set of books." ;
     dw:includesCapability dw:DoubleEntryLedger, dw:BankReconciliation .
 
+dw:FrontDesk a dw:Capability ;
+    rdfs:label "Front desk" ;
+    rdfs:comment "Bundle: calls, messages and visitors." ;
+    dw:includesCapability dw:CallAnswering, dw:MessageTaking .
+
 dw:Invoicing a dw:Capability ;
     rdfs:label "Invoicing" ;
     rdfs:comment "Raises compliant sales invoices." .
 
+dw:LeadQualification a dw:Capability ;
+    rdfs:label "Lead qualification" ;
+    rdfs:comment "Scores and qualifies inbound and outbound leads." .
+
 dw:LiveChat a dw:Capability ;
     rdfs:label "Live chat" ;
     rdfs:comment "Answers website chat in real time." .
+
+dw:MarketingCommunications a dw:Capability ;
+    rdfs:label "Marketing communications" ;
+    rdfs:comment "Bundle: content, social and email marketing." ;
+    dw:includesCapability dw:ContentWriting, dw:SocialMediaManagement, dw:EmailCampaigns .
+
+dw:MessageTaking a dw:Capability ;
+    rdfs:label "Message taking" ;
+    rdfs:comment "Takes accurate messages and routes them to the right person." .
+
+dw:PipelineManagement a dw:Capability ;
+    rdfs:label "Pipeline management" ;
+    rdfs:comment "Keeps every deal moving with the next step booked." .
+
+dw:ProposalWriting a dw:Capability ;
+    rdfs:label "Proposal writing" ;
+    rdfs:comment "Drafts quotes and proposals from your price list." .
 
 dw:RegulatoryKnowledge a dw:Capability ;
     rdfs:label "Regulatory knowledge" ;
@@ -162,6 +242,15 @@ dw:RegulatoryKnowledge a dw:Capability ;
 dw:RotaPlanning a dw:Capability ;
     rdfs:label "Rota planning" ;
     rdfs:comment "Builds staff rotas against cover rules." .
+
+dw:SalesDevelopment a dw:Capability ;
+    rdfs:label "Sales development" ;
+    rdfs:comment "Bundle: leads, pipeline and proposals." ;
+    dw:includesCapability dw:LeadQualification, dw:PipelineManagement, dw:ProposalWriting .
+
+dw:SocialMediaManagement a dw:Capability ;
+    rdfs:label "Social media management" ;
+    rdfs:comment "Plans, schedules and reports on social posts." .
 
 dw:UkGdpr a dw:Capability ;
     rdfs:label "UK GDPR" ;
@@ -179,11 +268,23 @@ dw:Echo a dw:EmployeeOffering ;
     dw:hasCapability dw:ConversationalSupport, dw:EscalationHandling, dw:DocumentReview, dw:AppointmentBooking ;
     dw:inDomain dw:CustomerExperience .
 
+dw:Iris a dw:EmployeeOffering ;
+    rdfs:label "Iris" ;
+    rdfs:comment "Receptionist." ;
+    dw:hasCapability dw:FrontDesk, dw:AppointmentBooking, dw:EmailSupport, dw:EscalationHandling ;
+    dw:inDomain dw:FrontOffice .
+
 dw:Ledger a dw:EmployeeOffering ;
     rdfs:label "Ledger" ;
     rdfs:comment "Finance clerk." ;
     dw:hasCapability dw:FinancialRecords, dw:Billing, dw:EmailSupport ;
     dw:inDomain dw:Finance .
+
+dw:Nova a dw:EmployeeOffering ;
+    rdfs:label "Nova" ;
+    rdfs:comment "Marketing manager." ;
+    dw:hasCapability dw:MarketingCommunications, dw:UkGdpr ;
+    dw:inDomain dw:Marketing .
 
 dw:Sentinel a dw:EmployeeOffering ;
     rdfs:label "Sentinel" ;
@@ -196,4 +297,10 @@ dw:Tempo a dw:EmployeeOffering ;
     rdfs:comment "Scheduler." ;
     dw:hasCapability dw:CalendarManagement, dw:EmailSupport ;
     dw:inDomain dw:Operations .
+
+dw:Vega a dw:EmployeeOffering ;
+    rdfs:label "Vega" ;
+    rdfs:comment "Sales executive." ;
+    dw:hasCapability dw:SalesDevelopment, dw:EmailSupport ;
+    dw:inDomain dw:Sales .
 

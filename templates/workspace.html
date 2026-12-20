@@ -8,6 +8,8 @@
     <p class="muted">{{ email }} · {{ hires.len() }} digital employee{% if hires.len() != 1 %}s{% endif %} · {{ monthly_total }} per month</p>
   </div>
   <div class="cta-row">
+    {% if !hires.is_empty() %}<a class="btn ghost" href="/chat">💬 Team chat</a>
+    <form method="post" action="/calls" class="inline"><input type="hidden" name="with" value="team"><button class="btn ghost">🎧 Team huddle</button></form>{% endif %}
     {% if has_billing %}<a class="btn ghost" href="/billing">Billing &amp; invoices</a>{% endif %}
     <a class="btn" href="/order">Hire more</a>
   </div>
@@ -31,11 +33,7 @@
 <div class="hires">
   {% for h in hires %}
   <article class="card hire">
-    <header>
-      <div class="avatar">{{ h.initial }}</div>
-      <div><h3>{{ h.display_name }}</h3><p class="muted">{{ h.role }}</p></div>
-      {% if h.active %}<span class="badge ok">Active</span>{% else %}<span class="badge bad">Suspended: payment due</span>{% endif %}
-    </header>
+    {{ h.identity_html|safe }}
     <div class="tags">{% for f in h.functions %}<span class="tag">{{ f.name }}</span>{% endfor %}</div>
 
     {% if h.active %}

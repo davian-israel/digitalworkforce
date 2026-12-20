@@ -88,14 +88,103 @@ pub struct HireFnVm {
 }
 
 pub struct HireVm {
-    pub initial: String,
     pub id: String,
-    pub display_name: String,
-    pub role: String,
     pub active: bool,
     pub functions: Vec<HireFnVm>,
     pub example: String,
     pub audit_html: String,
+    pub identity_html: String,
+}
+
+#[derive(Template)]
+#[template(path = "partials/identity.html")]
+pub struct IdentityTpl {
+    pub id: String,
+    pub initial: String,
+    pub display_name: String,
+    pub title: String,
+    pub custom_title: String,
+    pub product: String,
+    pub active: bool,
+    pub editing: bool,
+    pub error: Option<String>,
+}
+
+// ---------- collaboration ----------
+
+pub struct MemberVm {
+    pub id: String,
+    pub initial: String,
+    pub name: String,
+    pub title: String,
+    pub active: bool,
+    pub selected: bool,
+}
+
+pub struct MessageVm {
+    /// "me", "agent" or "system"
+    pub kind: String,
+    pub initial: String,
+    pub author: String,
+    pub title: String,
+    pub body: String,
+    pub time: String,
+    pub has_task: bool,
+}
+
+#[derive(Template)]
+#[template(path = "partials/messages.html")]
+pub struct MessagesTpl {
+    pub messages: Vec<MessageVm>,
+    pub error: Option<String>,
+    pub empty_hint: String,
+}
+
+pub struct CallLogVm {
+    pub id: String,
+    pub with: String,
+    pub when: String,
+    pub live: bool,
+    pub summary: String,
+}
+
+#[derive(Template)]
+#[template(path = "chat.html")]
+pub struct ChatTpl {
+    pub signed_in: bool,
+    pub business_name: String,
+    /// "team" or a hire id
+    pub thread: String,
+    pub heading: String,
+    pub subheading: String,
+    pub placeholder: String,
+    pub members: Vec<MemberVm>,
+    pub messages_html: String,
+    pub call_target: String,
+    pub can_call: bool,
+    pub calls: Vec<CallLogVm>,
+}
+
+pub struct TurnVm {
+    pub mine: bool,
+    pub name: String,
+    pub hire_id: String,
+    pub text: String,
+}
+
+#[derive(Template)]
+#[template(path = "call.html")]
+pub struct CallTpl {
+    pub signed_in: bool,
+    pub call_id: String,
+    pub heading: String,
+    pub huddle: bool,
+    pub live: bool,
+    pub started_ms: i64,
+    pub participants: Vec<MemberVm>,
+    pub turns: Vec<TurnVm>,
+    pub back: String,
+    pub hint: String,
 }
 
 #[derive(Template)]

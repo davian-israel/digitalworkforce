@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<div class="call card" id="call" data-call="{{ call_id }}" data-live="{{ live }}" data-started="{{ started_ms }}">
+  <header class="call-head">
+    <div>
+      <p class="eyebrow">{% if huddle %}Team huddle{% else %}Voice call{% endif %}</p>
+      <h1>{{ heading }}</h1>
+      <p class="muted" id="call-state">{% if live %}Connected{% else %}Call ended{% endif %} · <span id="timer">00:00</span></p>
+    </div>
+    <div class="call-people">
+      {% for p in participants %}
+      <div class="caller {% if !p.active %}off{% endif %}" data-hire="{{ p.id }}">
+        <div class="avatar lg">{{ p.initial }}</div><strong>{{ p.name }}</strong><small class="muted">{{ p.title }}</small>
+      </div>
+      {% endfor %}
+    </div>
+  </header>
+
+  <ol class="transcript" id="transcript">
+    {% for t in turns %}
+    <li class="turn {% if t.mine %}me{% endif %}" data-hire="{{ t.hire_id }}"><strong>{{ t.name }}</strong> {{ t.text }}</li>
+    {% endfor %}
+  </ol>
+
+  {% if live %}
+  <div class="call-controls">
+    <button type="button" class="btn mic" id="mic" aria-pressed="false">🎙️ Tap to talk</button>
+    <label class="toggle"><input type="checkbox" id="speak" checked> Read replies aloud</label>
+    <form id="say" class="say">
+      <input name="text" maxlength="2000" autocomplete="off" placeholder="Or type what you'd say…">
+      <button class="btn ghost">Say</button>
+    </form>
+    <form method="post" action="/calls/{{ call_id }}/end" class="inline"><button class="btn hangup">Hang up</button></form>
+  </div>
+  <p class="muted small">{{ hint }}</p>
+  {% else %}
+  <p><a class="btn" href="{{ back }}">Back to chat</a></p>
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  const root = document.getElementById('call');
+  const live = root.dataset.live === 'true';
+  const callId = root.dataset.call;
+  const list = document.getElementById('transcript');
+  const started = Number(root.dataset.started) || Date.now();
+  const timer = document.getElementById('timer');
+  if (live) setInterval(() => {
+    const s = Math.floor((Date.now() - started) / 1000);
+    timer.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }, 1000);
+  list.scrollTop = list.scrollHeight;
+  if (!live) return;
+
+  // ---- speaking: each teammate gets their own voice ----
+  const synth = window.speechSynthesis;
+  const voiceFor = {};
+  function pickVoice(hireId) {
+    if (!synth) return null;
+    const voices = synth.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('en'));
+    if (!voices.length) return null;
+    if (!(hireId in voiceFor)) {
+      const gb = voices.filter(v => v.lang.toLowerCase() === 'en-gb');
+      const pool = gb.length >= 2 ? gb : voices;
+      let h = 0; for (const c of hireId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      voiceFor[hireId] = pool[h % pool.length];
+    }
+    return voiceFor[hireId];
+  }
+  const queue = [];
+  let talking = false;
+  function speakNext() {
+    if (talking || !queue.length) return;
+    const t = queue.shift();
+    highlight(t.hire_id, true);
+    if (!synth || !document.getElementById('speak').checked) { highlight(t.hire_id, false); speakNext(); return; }
+    const u = new SpeechSynthesisUtterance(t.text);
+    const v = pickVoice(t.hire_id); if (v) u.voice = v;
+    u.lang = (v && v.lang) || 'en-GB';
+    talking = true;
+    u.onend = u.onerror = () => { talking = false; highlight(t.hire_id, false); speakNext(); };
+    synth.speak(u);
+  }
+  function highlight(id, on) {
+    document.querySelectorAll('.caller[data-hire="' + id + '"]').forEach(el => el.classList.toggle('talking', on));
+  }
+  function add(name, text, mine, hireId) {
+    const li = document.createElement('li');
+    li.className = 'turn' + (mine ? ' me' : '');
+    const b = document.createElement('strong'); b.textContent = name; li.append(b, ' ' + text);
+    list.append(li); list.scrollTop = list.scrollHeight;
+  }
+
+  // Speak the greetings that opened the call.
+  list.querySelectorAll('.turn:not(.me)').forEach(li => {
+    queue.push({ hire_id: li.dataset.hire, text: li.textContent.replace(li.querySelector('strong').textContent, '').trim() });
+  });
+  if (synth && synth.getVoices().length === 0) synth.onvoiceschanged = () => speakNext(); else speakNext();
+
+  // ---- sending what the boss says ----
+  const state = document.getElementById('call-state');
+  async function say(text) {
+    text = text.trim(); if (!text) return;
+    add('You', text, true, '');
+    state.firstChild.textContent = 'Thinking… ';
+    try {
+      const r = await fetch('/calls/' + callId + '/say', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ text }) });
+      const data = await r.json();
+      if (data.error) { add('System', data.error, false, ''); }
+      (data.turns || []).forEach(t => { add(t.name, t.text, false, t.hire_id); queue.push(t); });
+      speakNext();
+    } catch (e) { add('System', 'Connection problem. Try again.', false, ''); }
+    state.firstChild.textContent = 'Connected ';
+  }
+  document.getElementById('say').addEventListener('submit', e => {
+    e.preventDefault(); const i = e.target.text; say(i.value); i.value = '';
+  });
+
+  // ---- listening: speech recognition where the browser supports it ----
+  const mic = document.getElementById('mic');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    mic.disabled = true; mic.textContent = '🎙️ Voice not supported here: type instead';
+    return;
+  }
+  let rec = null;
+  mic.addEventListener('click', () => {
+    if (rec) { rec.stop(); return; }
+    if (synth) synth.cancel(); queue.length = 0; talking = false;
+    rec = new SR(); rec.lang = 'en-GB'; rec.interimResults = true; rec.maxAlternatives = 1;
+    let finalText = '';
+    rec.onresult = ev => {
+      let interim = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+      }
+      mic.textContent = '🔴 ' + (finalText + interim || 'Listening…');
+    };
+    rec.onerror = ev => { if (ev.error === 'not-allowed') add('System', 'Microphone permission was refused. You can type instead.', false, ''); };
+    rec.onend = () => {
+      rec = null; mic.setAttribute('aria-pressed', 'false'); mic.classList.remove('on'); mic.textContent = '🎙️ Tap to talk';
+      if (finalText.trim()) say(finalText);
+    };
+    mic.setAttribute('aria-pressed', 'true'); mic.classList.add('on'); mic.textContent = '🔴 Listening…';
+    rec.start();
+  });
+})();
+</script>
+{% endblock %}

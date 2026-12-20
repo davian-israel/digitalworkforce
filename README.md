@@ -1,6 +1,6 @@
 # Digital Workforce
 
-A SaaS website where businesses hire **AI digital employees**. Each employee is a modular product. Customers order one or more employees, choose the **business functions** each one runs (bookkeeping, scheduling, compliance, customer service and more), **pay by monthly Stripe subscription**, then **sign in without a password** to give their employees tasks. Every action goes into a **tamper-evident audit trail**.
+A SaaS website where businesses hire **AI digital employees**: one, or a whole team. Each employee is a modular product. Customers order one or more employees (marketing, sales, accounts, reception, scheduling, compliance, customer service), choose the **business functions** each one runs, **pay by monthly Stripe subscription**, then **sign in without a password** and work with them like any other teammate: **give each one a name and job title, message them in a team group chat or one-to-one, hand over work, ask for stand-up updates, and call them by voice**. Every action goes into a **tamper-evident audit trail**.
 
 Stack: **Rust (Axum 0.8) · HTMX 2 · PostgreSQL (sqlx 0.8) · Askama templates**. It is built with domain-driven design, and an ontology drives the domain.
 
@@ -10,7 +10,7 @@ Stack: **Rust (Axum 0.8) · HTMX 2 · PostgreSQL (sqlx 0.8) · Askama templates*
 createdb workforce
 export DATABASE_URL=postgres://localhost/workforce
 PAYMENTS_MODE=fake cargo run   # open http://localhost:8080
-cargo test                     # 13 domain, ontology, auth, Stripe and audit tests
+cargo test                     # 21 domain, ontology, auth, Stripe, audit, chat and call tests
 ```
 
 Locally, with no `RESEND_API_KEY`, sign-in emails are printed to the console so you can click the link. `PAYMENTS_MODE=fake` swaps Stripe Checkout for an in-app "simulate payment" page. It only works when `APP_URL` is localhost, and the app refuses to start in fake mode anywhere else.
@@ -67,6 +67,19 @@ customer.subscription.deleted                  ──▶ Cancelled, employees su
 - If a payment fails, the affected employees are suspended and the workspace shows a "Payment failed" banner linking to the Stripe Billing Portal. Every suspension and reactivation is written to each employee's audit trail.
 - Optional UK VAT through Stripe Tax: `STRIPE_AUTOMATIC_TAX=true`.
 
+## Working with your digital team
+
+| Feature | How it works |
+|---|---|
+| **Own name and job title** | *Rename* on each employee card. Names are unique within a team so @mentions stay unambiguous. Recorded as `employee.renamed`. |
+| **Team group chat** (`/chat`) | Everyone on the team plus you. `@Name` addresses one teammate, `@team` everyone. Addressing by name without `@` ("Ledger, …") also works. |
+| **Direct messages** (`/chat/{employee}`) | A one-to-one thread with each employee. |
+| **Handing over work** | Start with *please*, *can you* or `/task`. The best-qualified teammate picks it up (or the one you named), the task runs through the same use case and audit trail as the workspace form, and the reply says what was done or what is waiting for your OK. Work outside an employee's functions is redirected to the right teammate instead of being faked. |
+| **Stand-ups** | "any update?" / "what are you working on?": each addressed teammate reports from its real task history. |
+| **Voice calls and team huddles** (`/calls`) | Call one employee or the whole team from the browser. Speech recognition (Chrome, Edge, Safari) hears you; each teammate answers in its own voice; you can also type. Hanging up posts a summary (length, what you raised, tasks agreed) to the chat and writes `call.started` / `call.ended` to each participant's audit trail. |
+
+Replies are worded by a `TeammateBrain` (`application/teammate.rs`). By default `ScriptedBrain` phrases the facts deterministically. Set `ANTHROPIC_API_KEY` (and optionally `ANTHROPIC_MODEL`) to have `ClaudeBrain` word them naturally; it is only given facts from the domain and audit trail, and falls back to the script if the API fails. Either way, *what happened* is decided by the domain and the `AgentExecutor`, never by the language model.
+
 ## Architecture (DDD)
 
 ```
@@ -75,7 +88,8 @@ src/
     ontology.rs        shared kernel: classes, properties, validation, inference, OWL export
     catalog.rs         EmployeeOffering, BusinessFunction (the products)
     ordering.rs        Customer, Quote, Order aggregate + lifecycle, pricing and team-discount policy
-    workforce.rs       Hire aggregate (a hired employee), Task, assignment rules
+    workforce.rs       Hire aggregate (a hired employee), naming, Task, assignment rules
+    collaboration.rs   team chat, direct messages, @mentions, intents, routing work, calls
     audit.rs           AuditEvent, SHA-256 hash chain, verify_chain
     identity.rs        one-time sign-in links, sessions, hashing, expiry rules
     money.rs           Money value object (GBP in pence)
@@ -83,6 +97,8 @@ src/
     mod.rs             use cases: start_checkout, activate_order, sync_subscription,
                        request_sign_in, complete_sign_in, run_task, verify_audit
     agent.rs           AgentExecutor port + PlaybookExecutor (deterministic, escalates risk)
+    collaboration.rs   use cases: rename_hire, post_message, start_call, call_say, end_call
+    teammate.rs        TeammateBrain port: ScriptedBrain + optional ClaudeBrain
   infrastructure/
     postgres.rs        repositories / adapters
     stripe.rs          Checkout, Billing Portal, webhook signature verification
@@ -99,10 +115,10 @@ ontology/              exported OWL/Turtle (also live at /ontology.ttl)
 
 | Class | Examples |
 |---|---|
-| `EmployeeOffering` | Ledger, Tempo, Sentinel, Echo, Atlas |
-| `BusinessFunction` | Bookkeeping, Invoicing & credit control, Appointment scheduling, Staff rota, Compliance monitoring, CQC inspection readiness, Customer service, Complaints handling |
+| `EmployeeOffering` | Ledger (Finance Clerk), Tempo (Scheduler), Sentinel (Compliance Officer), Echo (Customer Service Rep), Atlas (Operations Generalist), Nova (Marketing Manager), Vega (Sales Executive), Iris (Receptionist) |
+| `BusinessFunction` | Bookkeeping, Invoicing & credit control, Appointment scheduling, Staff rota, Compliance monitoring, CQC inspection readiness, Customer service, Complaints handling, Social media marketing, Email marketing, Lead follow-up, Sales pipeline & proposals, Reception & call handling |
 | `Capability` | Financial records (bundle) ⊃ Double-entry ledger, Bank reconciliation … |
-| `BusinessDomain` | Finance, Operations, Compliance, Customer experience |
+| `BusinessDomain` | Finance, Operations, Compliance, Customer experience, Marketing, Sales, Front office |
 
 Properties: `hasCapability`, `requiresCapability`, `includesCapability` (transitive), `inDomain`.
 
@@ -128,6 +144,8 @@ Implement `AgentExecutor` (in `application/agent.rs`), for example with the Clau
 ## Next steps for production
 
 - An LLM executor with tool connectors (Xero/QuickBooks, Google/Outlook calendars, helpdesk)
-- Human approval queue for `agent.escalated` events
+- Human approval queue for `agent.escalated` events (today the employee asks in chat and waits)
+- Phone-number calls (Twilio or similar) so a receptionist can answer real customer calls; today calls run in the browser
+- Push or email notifications when a teammate replies while you're away
 - Let customers cancel a single employee or change its functions in the app (prorated through Stripe); today they manage the whole subscription in the Billing Portal
-- Team members: invite colleagues to a workspace with roles
+- Team members: invite human colleagues into the workspace and team chat with roles

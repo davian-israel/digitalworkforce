@@ -20,6 +20,9 @@ pub struct Config {
     pub stripe_webhook_secret: Option<String>,
     pub resend_api_key: Option<String>,
     pub email_from: String,
+    /// Optional: lets teammates word chat and call replies with Claude.
+    pub anthropic_api_key: Option<String>,
+    pub anthropic_model: String,
 }
 
 impl Config {
@@ -60,6 +63,8 @@ impl Config {
             stripe_webhook_secret,
             resend_api_key,
             email_from: var("EMAIL_FROM").unwrap_or_else(|| "Digital Workforce <onboarding@resend.dev>".into()),
+            anthropic_api_key: var("ANTHROPIC_API_KEY"),
+            anthropic_model: var("ANTHROPIC_MODEL").unwrap_or_else(|| "claude-haiku-5-5".into()),
         })
     }
 }

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} · {{ business_name }}{% endblock %}
+{% block main_class %}chat-main{% endblock %}
+{% block content %}
+<div class="chat-layout">
+  <aside class="chat-side card">
+    <p class="eyebrow">{{ business_name }}</p>
+    <a class="room {% if thread == "team" %}on{% endif %}" href="/chat"><span class="avatar sm team">#</span><span><strong>Team chat</strong><small class="muted">Everyone</small></span></a>
+    <p class="side-label">Direct messages</p>
+    {% for m in members %}
+    <a class="room {% if m.selected %}on{% endif %}" href="/chat/{{ m.id }}">
+      <span class="avatar sm">{{ m.initial }}</span>
+      <span><strong>{{ m.name }}</strong><small class="muted">{{ m.title }}{% if !m.active %} · suspended{% endif %}</small></span>
+      <span class="dot {% if m.active %}on{% endif %}" title="{% if m.active %}Available{% else %}Suspended{% endif %}"></span>
+    </a>
+    {% endfor %}
+    {% if members.is_empty() %}<p class="muted small">No employees yet. <a href="/order">Hire your first</a>.</p>{% endif %}
+    {% if !calls.is_empty() %}
+    <p class="side-label">Recent calls</p>
+    {% for c in calls %}
+    <a class="call-log" href="/calls/{{ c.id }}"><strong>{% if c.live %}🔴 {% endif %}{{ c.with }}</strong> <small class="muted">{{ c.when }}</small>{% if !c.summary.is_empty() %}<small class="muted clamp">{{ c.summary }}</small>{% endif %}</a>
+    {% endfor %}
+    {% endif %}
+  </aside>
+
+  <section class="chat-pane card">
+    <header class="chat-head">
+      <div><h2>{{ heading }}</h2><p class="muted small">{{ subheading }}</p></div>
+      {% if can_call %}
+      <form method="post" action="/calls" class="inline"><input type="hidden" name="with" value="{{ call_target }}">
+        <button class="btn small">{% if thread == "team" %}🎧 Start huddle{% else %}📞 Call{% endif %}</button></form>
+      {% endif %}
+    </header>
+    <div id="messages" class="messages" hx-get="/chat/messages?thread={{ thread }}" hx-trigger="every 4s" hx-swap="innerHTML">
+      {{ messages_html|safe }}
+    </div>
+    {% if !members.is_empty() %}
+    <form id="composer" class="composer" hx-post="/chat/messages" hx-target="#messages" hx-swap="innerHTML" hx-disabled-elt="find button"
+          hx-on::after-request="if(event.detail.successful){this.reset();this.querySelector('textarea').focus()}">
+      <input type="hidden" name="thread" value="{{ thread }}">
+      <textarea name="body" rows="2" maxlength="2000" required placeholder="{{ placeholder }}"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea>
+      <button class="btn">Send</button>
+    </form>
+    <p class="muted small tips">Tips: <code>@Name</code> to address someone · <code>@team</code> for everyone · start with <strong>please</strong> or <code>/task</code> to hand over work · ask <em>"any update?"</em> for a stand-up.</p>
+    {% endif %}
+  </section>
+</div>
+<script>
+  // Keep the newest message in view after each refresh.
+  (function () {
+    const box = document.getElementById('messages');
+    let pinned = true;
+    const toBottom = () => { if (pinned) box.scrollTop = box.scrollHeight; };
+    box.addEventListener('scroll', () => { pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 60; });
+    document.body.addEventListener('htmx:afterSwap', (e) => { if (e.target === box) toBottom(); });
+    document.body.addEventListener('htmx:beforeRequest', (e) => { if (e.target.id === 'composer') pinned = true; });
+    toBottom();
+  })();
+</script>
+{% endblock %}

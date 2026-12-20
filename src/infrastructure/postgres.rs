@@ -8,6 +8,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::domain::audit::AuditEvent;
+use crate::domain::collaboration::{Author, Call, CallStatus, CallTurn, ChatMessage, ConversationKind};
 use crate::domain::catalog::{BusinessFunction, Catalog, EmployeeOffering};
 use crate::domain::money::Money;
 use crate::domain::ontology::{Concept, OntoClass, Ontology, Predicate, Triple};
@@ -242,14 +243,14 @@ pub async fn monthly_total(pool: &PgPool, customer_id: Uuid) -> sqlx::Result<Mon
 
 // ---------- hires ----------
 
-type HireRow = (Uuid, Uuid, String, String, String, DateTime<Utc>, Vec<String>);
+type HireRow = (Uuid, Uuid, String, String, Option<String>, String, DateTime<Utc>, Vec<String>);
 
-const HIRE_SELECT: &str = "SELECT h.id, h.customer_id, h.offering_code, h.display_name, h.status, h.hired_at,
+const HIRE_SELECT: &str = "SELECT h.id, h.customer_id, h.offering_code, h.display_name, h.job_title, h.status, h.hired_at,
         COALESCE(array_agg(hf.function_code ORDER BY hf.function_code) FILTER (WHERE hf.function_code IS NOT NULL), '{}')
      FROM hire h LEFT JOIN hire_function hf ON hf.hire_id = h.id";
 
-fn to_hire((id, customer_id, offering_code, display_name, status, hired_at, function_codes): HireRow) -> Hire {
-    Hire { id, customer_id, offering_code, display_name, function_codes, status: HireStatus::parse(&status), hired_at }
+fn to_hire((id, customer_id, offering_code, display_name, job_title, status, hired_at, function_codes): HireRow) -> Hire {
+    Hire { id, customer_id, offering_code, display_name, job_title, function_codes, status: HireStatus::parse(&status), hired_at }
 }
 
 pub async fn hires_for_customer(pool: &PgPool, customer_id: Uuid) -> sqlx::Result<Vec<Hire>> {
@@ -319,6 +320,175 @@ pub async fn save_task(tx: &mut Tx<'_>, task: &Task, status: TaskStatus, executo
         .execute(&mut **tx)
         .await?;
     Ok(())
+}
+
+pub async fn set_hire_identity(tx: &mut Tx<'_>, hire_id: Uuid, name: &str, job_title: Option<&str>) -> sqlx::Result<()> {
+    sqlx::query("UPDATE hire SET display_name = $2, job_title = $3 WHERE id = $1")
+        .bind(hire_id)
+        .bind(name)
+        .bind(job_title)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// (function_code, instruction, status) of a hire's most recent tasks, newest first.
+pub async fn recent_tasks(pool: &PgPool, hire_id: Uuid, limit: i64) -> sqlx::Result<Vec<(String, String, String)>> {
+    sqlx::query_as("SELECT function_code, instruction, status FROM task WHERE hire_id = $1 ORDER BY created_at DESC LIMIT $2")
+        .bind(hire_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+}
+
+// ---------- collaboration: conversations, messages, calls ----------
+
+/// The customer's team channel, or a direct thread with one hire; created on first use.
+pub async fn conversation_id(pool: &PgPool, customer_id: Uuid, kind: ConversationKind, hire_id: Option<Uuid>) -> sqlx::Result<Uuid> {
+    let find = || async {
+        let row: Option<(Uuid,)> = match hire_id {
+            Some(h) => sqlx::query_as("SELECT id FROM conversation WHERE kind = 'direct' AND hire_id = $1").bind(h).fetch_optional(pool).await?,
+            None => sqlx::query_as("SELECT id FROM conversation WHERE kind = 'team' AND customer_id = $1").bind(customer_id).fetch_optional(pool).await?,
+        };
+        sqlx::Result::Ok(row.map(|r| r.0))
+    };
+    if let Some(id) = find().await? {
+        return Ok(id);
+    }
+    let id = Uuid::new_v4();
+    let inserted = sqlx::query("INSERT INTO conversation (id, customer_id, kind, hire_id) VALUES ($1, $2, $3, $4)")
+        .bind(id)
+        .bind(customer_id)
+        .bind(kind.as_str())
+        .bind(hire_id)
+        .execute(pool)
+        .await;
+    match inserted {
+        Ok(_) => Ok(id),
+        Err(e) if e.as_database_error().is_some_and(|d| d.is_unique_violation()) => find().await.map(|o| o.unwrap_or(id)),
+        Err(e) => Err(e),
+    }
+}
+
+pub async fn insert_message(pool: &PgPool, m: &ChatMessage) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO chat_message (id, conversation_id, author_kind, hire_id, body, task_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,clock_timestamp())")
+        .bind(m.id)
+        .bind(m.conversation_id)
+        .bind(m.author.kind())
+        .bind(m.author.hire_id())
+        .bind(&m.body)
+        .bind(m.task_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// The last `limit` messages of a conversation, oldest first.
+pub async fn messages(pool: &PgPool, conversation_id: Uuid, limit: i64) -> sqlx::Result<Vec<ChatMessage>> {
+    let rows: Vec<(Uuid, Uuid, String, Option<Uuid>, String, Option<Uuid>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT * FROM (SELECT id, conversation_id, author_kind, hire_id, body, task_id, created_at FROM chat_message
+          WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT $2) recent ORDER BY created_at",
+    )
+    .bind(conversation_id)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, conversation_id, kind, hire_id, body, task_id, created_at)| ChatMessage {
+            id,
+            conversation_id,
+            author: Author::from_row(&kind, hire_id),
+            body,
+            task_id,
+            created_at,
+        })
+        .collect())
+}
+
+pub async fn insert_call(pool: &PgPool, c: &Call) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO call_session (id, customer_id, hire_id, status, started_at) VALUES ($1,$2,$3,$4,$5)")
+        .bind(c.id)
+        .bind(c.customer_id)
+        .bind(c.hire_id)
+        .bind(c.status.as_str())
+        .bind(c.started_at)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn find_call(pool: &PgPool, id: Uuid) -> sqlx::Result<Option<Call>> {
+    let row: Option<(Uuid, Uuid, Option<Uuid>, String, DateTime<Utc>, Option<DateTime<Utc>>)> =
+        sqlx::query_as("SELECT id, customer_id, hire_id, status, started_at, ended_at FROM call_session WHERE id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(id, customer_id, hire_id, status, started_at, ended_at)| Call {
+        id,
+        customer_id,
+        hire_id,
+        status: CallStatus::parse(&status),
+        started_at,
+        ended_at,
+    }))
+}
+
+/// Ends a live call. Returns false if it had already ended (no double summaries).
+pub async fn end_call(pool: &PgPool, c: &Call, summary: &str) -> sqlx::Result<bool> {
+    let r = sqlx::query("UPDATE call_session SET status = 'ended', ended_at = $2, summary = $3 WHERE id = $1 AND status = 'live'")
+        .bind(c.id)
+        .bind(c.ended_at)
+        .bind(summary)
+        .execute(pool)
+        .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+pub async fn insert_turn(pool: &PgPool, call_id: Uuid, t: &CallTurn, task_id: Option<Uuid>) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO call_turn (id, call_id, speaker, hire_id, text, task_id, spoken_at) VALUES ($1,$2,$3,$4,$5,$6,clock_timestamp())")
+        .bind(Uuid::new_v4())
+        .bind(call_id)
+        .bind(if t.speaker == Author::Customer { "customer" } else { "employee" })
+        .bind(t.speaker.hire_id())
+        .bind(&t.text)
+        .bind(task_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// "Name: instruction" for every task handed over during a call.
+pub async fn call_tasks(pool: &PgPool, call_id: Uuid) -> sqlx::Result<Vec<String>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT h.display_name, t.instruction FROM call_turn ct JOIN task t ON t.id = ct.task_id JOIN hire h ON h.id = t.hire_id
+          WHERE ct.call_id = $1 ORDER BY ct.spoken_at",
+    )
+    .bind(call_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|(n, i)| format!("{n}: {}", i.chars().take(80).collect::<String>())).collect())
+}
+
+pub async fn call_turns(pool: &PgPool, call_id: Uuid) -> sqlx::Result<Vec<CallTurn>> {
+    let rows: Vec<(String, Option<Uuid>, String, DateTime<Utc>)> =
+        sqlx::query_as("SELECT speaker, hire_id, text, spoken_at FROM call_turn WHERE call_id = $1 ORDER BY spoken_at")
+            .bind(call_id)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(speaker, hire_id, text, spoken_at)| CallTurn { speaker: Author::from_row(&speaker, hire_id), text, spoken_at })
+        .collect())
+}
+
+/// (call id, hire_id, status, started_at, summary) of the customer's recent calls.
+pub async fn recent_calls(pool: &PgPool, customer_id: Uuid, limit: i64) -> sqlx::Result<Vec<(Uuid, Option<Uuid>, String, DateTime<Utc>, Option<String>)>> {
+    sqlx::query_as("SELECT id, hire_id, status, started_at, summary FROM call_session WHERE customer_id = $1 ORDER BY started_at DESC LIMIT $2")
+        .bind(customer_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
 }
 
 // ---------- audit ----------

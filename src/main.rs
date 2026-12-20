@@ -10,6 +10,7 @@ use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
 use application::agent::PlaybookExecutor;
+use application::teammate::{ClaudeBrain, ScriptedBrain, TeammateBrain};
 use application::AppState;
 use config::{Config, PaymentsMode};
 use infrastructure::mailer::{LogMailer, Mailer, ResendMailer};
@@ -44,11 +45,21 @@ async fn main() -> anyhow::Result<()> {
         None => Arc::new(LogMailer),
     };
 
+    let brain: Arc<dyn TeammateBrain> = match &config.anthropic_api_key {
+        Some(key) => {
+            tracing::info!(model = %config.anthropic_model, "teammates reply with Claude");
+            Arc::new(ClaudeBrain::new(key.clone(), config.anthropic_model.clone()))
+        }
+        None => Arc::new(ScriptedBrain),
+    };
+
+    tracing::info!(brain = brain.name(), "teammate replies ready");
     let port = config.port;
     let state = AppState {
         pool,
         catalog: Arc::new(catalog),
         executor: Arc::new(PlaybookExecutor),
+        brain,
         payments,
         mailer,
         config: Arc::new(config),

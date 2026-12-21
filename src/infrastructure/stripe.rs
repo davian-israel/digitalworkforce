@@ -8,6 +8,7 @@ use sha2::Sha256;
 use uuid::Uuid;
 
 const API: &str = "https://api.stripe.com/v1";
+const APP: &str = "digitalworkforce";
 /// Reject webhook deliveries whose timestamp is older than this (replay protection).
 pub const WEBHOOK_TOLERANCE_SECS: i64 = 300;
 
@@ -88,6 +89,9 @@ pub fn checkout_form(req: &CheckoutRequest, app_url: &str, automatic_tax: bool, 
     let mut f: Vec<(String, String)> = vec![
         ("mode".into(), "subscription".into()),
         ("client_reference_id".into(), order.clone()),
+        // tells our payments apart from other apps' in a shared Stripe account
+        ("metadata[app]".into(), APP.into()),
+        ("subscription_data[metadata][app]".into(), APP.into()),
         ("metadata[order_id]".into(), order.clone()),
         ("subscription_data[metadata][order_id]".into(), order.clone()),
         ("success_url".into(), format!("{app_url}/checkout/success?order={order}")),
@@ -120,12 +124,23 @@ pub fn checkout_form(req: &CheckoutRequest, app_url: &str, automatic_tax: bool, 
     f
 }
 
+/// The saved customer belongs to another Stripe account or mode (test → live, or a new sandbox).
+/// Checkout then goes by email, and the webhook saves the new customer.
+fn unknown_customer(body: &Value) -> bool {
+    body["error"]["code"] == "resource_missing" && body["error"]["param"] == "customer"
+}
+
 #[async_trait]
 impl PaymentGateway for StripeGateway {
     async fn create_checkout(&self, req: &CheckoutRequest) -> anyhow::Result<CheckoutSession> {
         let coupon = if req.discount_pct > 0 { Some(self.ensure_coupon(req.discount_pct).await?) } else { None };
         let form = checkout_form(req, &self.app_url, self.automatic_tax, coupon.as_deref());
-        let (status, body) = self.post("/checkout/sessions", &form).await?;
+        let (mut status, mut body) = self.post("/checkout/sessions", &form).await?;
+        if unknown_customer(&body) {
+            let req = CheckoutRequest { stripe_customer_id: None, ..req.clone() };
+            let form = checkout_form(&req, &self.app_url, self.automatic_tax, coupon.as_deref());
+            (status, body) = self.post("/checkout/sessions", &form).await?;
+        }
         if !status.is_success() {
             anyhow::bail!("Stripe checkout error: {}", body["error"]["message"]);
         }
@@ -249,5 +264,9 @@ mod tests {
         assert_eq!(get("line_items[0][price_data][recurring][interval]"), Some("month"));
         assert_eq!(get("discounts[0][coupon]"), Some("TEAM10"));
         assert_eq!(get("customer_email"), Some("ops@acme.co.uk"));
+        assert_eq!(get("metadata[app]"), Some(APP));
+        assert_eq!(get("subscription_data[metadata][app]"), Some(APP));
+        assert!(unknown_customer(&serde_json::json!({"error":{"code":"resource_missing","param":"customer"}})));
+        assert!(!unknown_customer(&serde_json::json!({"error":{"code":"resource_missing","param":"coupon"}})));
     }
 }

@@ -211,6 +211,15 @@ impl OrderStatus {
         }
     }
 
+    /// The status after Stripe reports a change. Stripe doesn't promise order, so a cancelled
+    /// order stays cancelled: an older "active" must not bring its employees back.
+    pub fn after_subscription_change(self, stripe_status: &str) -> Self {
+        match self {
+            OrderStatus::Cancelled => self,
+            _ => Self::from_subscription_status(stripe_status),
+        }
+    }
+
     /// Only paid-up orders may put their employees to work.
     pub fn allows_work(&self) -> bool {
         *self == OrderStatus::Active
@@ -337,5 +346,8 @@ mod tests {
         assert!(OrderStatus::from_subscription_status("active").allows_work());
         assert_eq!(OrderStatus::from_subscription_status("past_due"), OrderStatus::PastDue);
         assert_eq!(OrderStatus::from_subscription_status("canceled"), OrderStatus::Cancelled);
+        assert_eq!(OrderStatus::PastDue.after_subscription_change("active"), OrderStatus::Active);
+        assert_eq!(OrderStatus::Active.after_subscription_change("canceled"), OrderStatus::Cancelled);
+        assert_eq!(OrderStatus::Cancelled.after_subscription_change("active"), OrderStatus::Cancelled);
     }
 }

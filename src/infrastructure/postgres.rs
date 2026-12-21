@@ -100,7 +100,7 @@ pub async fn insert_customer(tx: &mut Tx<'_>, c: &Customer) -> sqlx::Result<()> 
 }
 
 pub async fn set_customer_stripe_id(tx: &mut Tx<'_>, customer_id: Uuid, stripe_id: &str) -> sqlx::Result<()> {
-    sqlx::query("UPDATE customer SET stripe_customer_id = $2 WHERE id = $1 AND stripe_customer_id IS NULL")
+    sqlx::query("UPDATE customer SET stripe_customer_id = $2 WHERE id = $1")
         .bind(customer_id)
         .bind(stripe_id)
         .execute(&mut **tx)

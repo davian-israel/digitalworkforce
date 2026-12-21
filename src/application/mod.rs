@@ -183,7 +183,7 @@ pub async fn sync_subscription(state: &AppState, subscription_id: &str, stripe_s
     let Some(order) = repo::lock_order_by_subscription(&mut tx, subscription_id).await? else {
         return Ok(()); // not activated yet; checkout.session.completed will handle it
     };
-    let new_status = OrderStatus::from_subscription_status(stripe_status);
+    let new_status = order.status.after_subscription_change(stripe_status);
     if new_status == order.status {
         return Ok(());
     }
